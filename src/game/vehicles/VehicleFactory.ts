@@ -605,36 +605,211 @@ export class VehicleFactory {
     const spec = VEHICLE_ARCHETYPES[archetype];
     const loaded = await assetManager.loadModel(`vehicle_${archetype}`, () => new THREE.Group());
 
-    // Adapt real external GLB if provided in public/models/vehicle_<archetype>.glb
+    // Adapt real external GLB/Gltf if provided in public/models/vehicle_<archetype>.*
     if (!loaded.isFallback) {
-      const root = loaded.group;
+      const model = loaded.group;
+
+      // --- Normalize: uniform scale to archetype length, recenter footprint, ground at y=0 ---
+      const norm = new THREE.Group();
+      norm.name = 'VehicleGLBNormalized';
+      norm.add(model);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = box.getSize(new THREE.Vector3());
+      const horizontalLen = Math.max(size.x, size.z);
+      if (horizontalLen > 0.001) {
+        const s = spec.length / horizontalLen;
+        norm.scale.setScalar(s);
+      }
+      const center = box.getCenter(new THREE.Vector3());
+      norm.position.set(-center.x * norm.scale.x, -box.min.y * norm.scale.y, -center.z * norm.scale.z);
+
+      // --- Wheel steer/spin pivots ---
+      // GLB wheel nodes (e.g. WheelFrontL) are transform nodes whose origin is the wheel
+      // centre. We re-parent each under a steer pivot (yaw) -> spin group (roll) so the
+      // existing VehicleManager articulation keeps working.
+      const findWheelNode = (names: string[]): THREE.Object3D | null => {
+        for (const n of names) {
+          const obj = model.getObjectByName(n);
+          if (obj) return obj;
+        }
+        return null;
+      };
+      const buildWheelPivot = (
+        names: string[],
+      ): { steer: THREE.Group; spin: THREE.Group } | null => {
+        const w = findWheelNode(names);
+        if (!w || !w.parent) return null;
+        const pivot = new THREE.Group();
+        pivot.position.copy(w.position); // wheel centre in parent space
+        // GLB node parents can carry baked axis-conversion rotations (e.g. a -90 deg
+        // X on the model root). Align pivot +Y with the vehicle's up axis so that
+        // steerFL.rotation.y yaws the wheel instead of tumbling it, and so the
+        // child spin group's local X stays on the lateral roll axis.
+        w.parent.updateWorldMatrix(true, false);
+        const parentQuat = new THREE.Quaternion();
+        w.parent.getWorldQuaternion(parentQuat).invert();
+        const upInParent = new THREE.Vector3(0, 1, 0).applyQuaternion(parentQuat);
+        pivot.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), upInParent.normalize());
+        w.parent.add(pivot);
+        pivot.attach(w); // preserve world transform; pivot sits at wheel centre
+        const spin = new THREE.Group();
+        pivot.add(spin);
+        spin.attach(w); // spin.rotation.x rolls the wheel about the lateral axis
+        return { steer: pivot, spin };
+      };
+
+      const fl = buildWheelPivot(['WheelFrontL', 'wheel_FL', 'Wheel_FL']);
+      const fr = buildWheelPivot(['WheelFrontR', 'wheel_FR', 'Wheel_FR']);
+      const rl = buildWheelPivot(['WheelRearL', 'wheel_RL', 'Wheel_RL']);
+      const rr = buildWheelPivot(['WheelRearR', 'wheel_RR', 'Wheel_RR']);
+      const dummyGroup = new THREE.Group();
+
+      // --- Collect meshes; identify brake / headlight emissive materials ---
       const meshes: THREE.Mesh[] = [];
-      root.traverse((obj) => {
-        if ((obj as THREE.Mesh).isMesh) {
-          meshes.push(obj as THREE.Mesh);
+      const materialCloneCache = new Map<THREE.Material, THREE.Material>();
+      let brakeLightsMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial | null = null;
+      let headlightMat: THREE.MeshStandardMaterial | THREE.MeshPhysicalMaterial | null = null;
+
+      const cloneMaterialFor = <T extends THREE.Material>(src: T): T => {
+        let cloned = materialCloneCache.get(src);
+        if (!cloned) {
+          cloned = src.clone();
+          materialCloneCache.set(src, cloned);
+        }
+        return cloned as T;
+      };
+
+      model.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const name = `${mesh.name} ${(mesh.material as THREE.Material)?.name ?? ''}`.toLowerCase();
+        const isGlass = /glass|window|windshield|gasket/.test(name);
+        if (!isGlass) {
+          meshes.push(mesh);
+        }
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        let changed = false;
+        const next = mats.map((m) => {
+          if (!m) return m;
+          const mName = (m.name || '').toLowerCase();
+          const meshName = (mesh.name || '').toLowerCase();
+          const tag = `${meshName} ${mName}`;
+          if (/brakelight|brake light|taillight|tail light/.test(tag)) {
+            const c = cloneMaterialFor(m);
+            if (!brakeLightsMat && (c as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+              brakeLightsMat = c as THREE.MeshStandardMaterial;
+            }
+            changed = true;
+            return c;
+          }
+          if (/headlight|head light|signallight|signal light|turnsignal|indicator/.test(tag)) {
+            const c = cloneMaterialFor(m);
+            if (!headlightMat && (c as THREE.MeshStandardMaterial).isMeshStandardMaterial) {
+              headlightMat = c as THREE.MeshStandardMaterial;
+            }
+            changed = true;
+            return c;
+          }
+          return m;
+        });
+        if (changed) {
+          mesh.material = Array.isArray(mesh.material) ? next : next[0];
         }
       });
-      const dummyGroup = new THREE.Group();
+
+      // Tint paint materials toward the archetype colour variant.
+      // GLB materials are shared across clones via the AssetManager cache, so clone
+      // per rig before mutating.
+      const paintColor = new THREE.Color(paintHex);
+      model.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        const isArr = Array.isArray(mesh.material);
+        const mats = isArr ? (mesh.material as THREE.Material[]) : [mesh.material as THREE.Material];
+        let changed = false;
+        const next = mats.map((m) => {
+          if (m && /^\s*paint/i.test(m.name || '')) {
+            const c = cloneMaterialFor(m);
+            const std = c as THREE.MeshStandardMaterial;
+            if (std.isMeshStandardMaterial && std.color) {
+              std.color.copy(paintColor);
+            }
+            changed = true;
+            return c;
+          }
+          return m;
+        });
+        if (changed) {
+          mesh.material = isArr ? next : next[0];
+        }
+      });
+
+      for (const c of materialCloneCache.values()) {
+        this.disposables.push(c);
+      }
+
+      if (!brakeLightsMat) {
+        brakeLightsMat = new THREE.MeshStandardMaterial({
+          color: 0xb91c1c,
+          emissive: 0xdc2626,
+          emissiveIntensity: 0.5,
+        });
+        this.disposables.push(brakeLightsMat);
+      }
+      if (!headlightMat) {
+        headlightMat = new THREE.MeshStandardMaterial({
+          color: 0xfff8e6,
+          emissive: 0xffe4ad,
+          emissiveIntensity: 0.9,
+        });
+        this.disposables.push(headlightMat);
+      }
+
+      // --- LOD: detailed GLB near, procedural silhouette far ---
       const lod = new THREE.LOD();
-      lod.addLevel(root, 0);
+      lod.addLevel(norm, 0);
+
+      const tpl = this.getOrCreateTemplate(archetype);
+      const lod1Group = new THREE.Group();
+      const lodPaintMat = isSoftwareGl
+        ? new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.4, metalness: 0.3 })
+        : new THREE.MeshStandardMaterial({ color: paintHex, roughness: 0.35, metalness: 0.4 });
+      this.disposables.push(lodPaintMat);
+      const lod1Body = new THREE.Mesh(tpl.lod1Silhouette, lodPaintMat);
+      const lod1TrimMesh = new THREE.Mesh(tpl.lod1Trim, this.trimMat);
+      lod1Group.add(lod1Body, lod1TrimMesh);
+      for (const [wx, wz] of [
+        [tpl.trackX, tpl.axleFrontZ],
+        [-tpl.trackX, tpl.axleFrontZ],
+        [tpl.trackX, tpl.axleRearZ],
+        [-tpl.trackX, tpl.axleRearZ],
+      ]) {
+        const wMesh = new THREE.Mesh(tpl.tireGeo, this.tireMat);
+        wMesh.position.set(wx, tpl.wheelRadius, wz);
+        lod1Group.add(wMesh);
+      }
+      lod.addLevel(lod1Group, lodDistance);
+
       const container = new THREE.Group();
       container.add(lod);
 
-      const brakeMat = new THREE.MeshStandardMaterial({ color: 0xb91c1c, emissive: 0xdc2626, emissiveIntensity: 0.5 });
-      const headMat = new THREE.MeshStandardMaterial({ color: 0xfff8e6, emissive: 0xffe4ad, emissiveIntensity: 0.9 });
-      this.disposables.push(brakeMat, headMat);
+      // Grounded contact shadow beneath chassis
+      const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat!);
+      shadow.scale.set(spec.width * 1.48, 1, spec.length * 1.24);
+      shadow.position.set(0, 0.024, 0);
+      container.add(shadow);
 
       return {
         root: container,
         lod,
-        steerFL: (root.getObjectByName('wheel_FL') as THREE.Group) ?? dummyGroup,
-        steerFR: (root.getObjectByName('wheel_FR') as THREE.Group) ?? dummyGroup,
-        wheelFL: (root.getObjectByName('wheel_FL') as THREE.Group) ?? dummyGroup,
-        wheelFR: (root.getObjectByName('wheel_FR') as THREE.Group) ?? dummyGroup,
-        wheelRL: (root.getObjectByName('wheel_RL') as THREE.Group) ?? dummyGroup,
-        wheelRR: (root.getObjectByName('wheel_RR') as THREE.Group) ?? dummyGroup,
-        brakeLightsMat: brakeMat,
-        headlightMat: headMat,
+        steerFL: fl?.steer ?? dummyGroup,
+        steerFR: fr?.steer ?? dummyGroup,
+        wheelFL: fl?.spin ?? dummyGroup,
+        wheelFR: fr?.spin ?? dummyGroup,
+        wheelRL: rl?.spin ?? dummyGroup,
+        wheelRR: rr?.spin ?? dummyGroup,
+        brakeLightsMat: brakeLightsMat as THREE.MeshStandardMaterial,
+        headlightMat: headlightMat as THREE.MeshStandardMaterial,
         meshes,
       };
     }

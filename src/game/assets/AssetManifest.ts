@@ -140,12 +140,12 @@ export const ASSET_MANIFEST: Record<string, AssetManifestEntry> = {
   vehicle_coupe: {
     id: 'vehicle_coupe',
     category: 'model',
-    path: '/models/vehicle_coupe.glb',
+    path: '/models/car_concept/CarConcept.gltf',
     fallbackType: 'vehicle',
     compressed: 'draco',
     maxTriangles: 14000,
     requiredInStage: 2,
-    notes: 'Sports coupe vehicle with wheel_FL/FR/RL/RR nodes.',
+    notes: 'Detailed PBR concept coupe (Draco+KTX2) with WheelFrontL/R & WheelRearL/R pivot nodes.',
   },
   vehicle_sedan: {
     id: 'vehicle_sedan',

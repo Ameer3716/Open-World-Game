@@ -61,6 +61,7 @@ export default function App() {
 
     const engine = new GameEngine(container, autostart);
     engineRef.current = engine;
+    (window as unknown as { __solisEngine?: GameEngine }).__solisEngine = engine;
 
     const unsubscribe = engine.uiBridge.subscribe((next) => {
       setSnapshot(next);

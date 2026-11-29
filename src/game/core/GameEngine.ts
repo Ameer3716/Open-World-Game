@@ -92,9 +92,7 @@ export class GameEngine {
 
     this.assetManager.setMaxAnisotropy(caps.maxAnisotropy);
     const webgl = this.rendererManager.getWebGLRenderer();
-    if (webgl) {
-      this.assetManager.configureKtx2Support(webgl);
-    }
+    this.assetManager.configureKtx2Support(webgl);
 
     await Promise.all([
       this.world.build(this.assetManager, caps.isSoftwareGl),

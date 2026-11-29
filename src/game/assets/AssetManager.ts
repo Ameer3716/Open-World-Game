@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { clone as skeletonClone } from 'three/addons/utils/SkeletonUtils.js';
 import { GAME_CONFIG } from '../config/config';
 import { ASSET_MANIFEST, type AssetManifestEntry } from './AssetManifest';
 import {
@@ -71,9 +72,35 @@ export class AssetManager {
     this.rgbeLoader = new HDRLoader(this.loadingManager);
   }
 
-  public configureKtx2Support(renderer: THREE.WebGLRenderer): void {
+  public configureKtx2Support(renderer: THREE.WebGLRenderer | null): void {
     try {
-      this.ktx2Loader.detectSupport(renderer);
+      if (renderer) {
+        this.ktx2Loader.detectSupport(renderer);
+        return;
+      }
+      // WebGPU backend has no WebGLRenderer; probe a throwaway WebGL2 context
+      // for compressed-texture support and configure the transcoder directly.
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2');
+      if (!gl) return;
+      const has = (name: string) => Boolean(gl.getExtension(name));
+      const astcExt = gl.getExtension('WEBGL_compressed_texture_astc') as
+        | { getSupportedProfiles?: () => string[] }
+        | null;
+      (this.ktx2Loader as unknown as { workerConfig: Record<string, boolean> }).workerConfig = {
+        astcSupported: has('WEBGL_compressed_texture_astc'),
+        astcHDRSupported: Boolean(
+          astcExt?.getSupportedProfiles?.().includes('hdr'),
+        ),
+        etc1Supported: has('WEBGL_compressed_texture_etc1'),
+        etc2Supported: has('WEBGL_compressed_texture_etc'),
+        dxtSupported: has('WEBGL_compressed_texture_s3tc'),
+        bptcSupported: has('EXT_texture_compression_bptc'),
+        pvrtcSupported:
+          has('WEBGL_compressed_texture_pvrtc') ||
+          has('WEBKIT_WEBGL_compressed_texture_pvrtc'),
+      };
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
     } catch {
       // KTX2 detection may fail on restricted contexts; fallback textures handle this safely.
     }
@@ -125,7 +152,7 @@ export class AssetManager {
     const cached = this.modelCache.get(entry.path);
     if (cached) {
       return {
-        group: cached.scene.clone(true),
+        group: skeletonClone(cached.scene) as THREE.Group,
         animations: cached.animations,
         isFallback: false,
       };
@@ -152,7 +179,7 @@ export class AssetManager {
       this.modelCache.set(entry.path, gltf);
       this.statusRecords.set(id, { id, path: entry.path, status: 'loaded' });
       return {
-        group: gltf.scene.clone(true),
+        group: skeletonClone(gltf.scene) as THREE.Group,
         animations: gltf.animations,
         isFallback: false,
       };

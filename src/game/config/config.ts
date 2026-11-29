@@ -311,8 +311,8 @@ export const GAME_CONFIG = {
     bloomStrength: 0.24,
     bloomRadius: 0.35,
     bloomThreshold: 0.92,
-    dracoDecoderPath: 'https://www.gstatic.com/draco/versioned/decoders/1.5.7/',
-    ktx2TranscoderPath: 'https://unpkg.com/three@0.187.0/examples/jsm/libs/basis/',
+    dracoDecoderPath: '/libs/draco/',
+    ktx2TranscoderPath: '/libs/basis/',
   },
 
   simulation: {

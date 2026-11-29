@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { GAME_CONFIG, type QualityLevel } from './game/config/config';
+import {
+  GAME_CONFIG,
+  type QualityLevel,
+  type TimeOfDayPreset,
+  type WeatherPreset,
+} from './game/config/config';
 import { GameEngine } from './game/core/GameEngine';
 import type { GameSnapshot } from './game/ui-bridge/UIBridge';
 import { TitleScreen } from './ui/screens/TitleScreen';
@@ -13,6 +18,8 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   isSoftwareGl: false,
   gpuVendor: 'Initializing...',
   quality: GAME_CONFIG.rendering.defaultQuality,
+  timeOfDay: GAME_CONFIG.rendering.defaultTimeOfDay,
+  weather: GAME_CONFIG.rendering.defaultWeather,
   adaptiveResolution: GAME_CONFIG.performance.adaptiveResolutionDefault,
   resolutionScale: 1.0,
   fps: 60,
@@ -23,6 +30,11 @@ const INITIAL_SNAPSHOT: GameSnapshot = {
   pausedByVisibility: false,
   contextLost: false,
   playerSpeed: 0,
+  isDriving: false,
+  activeVehicleName: null,
+  nearbyVehicleName: null,
+  vehicleSpeedKmh: 0,
+  vehicleMarkers: [],
   district: 'downtown',
   districtName: 'Downtown Core',
   activeChunks: 0,
@@ -89,6 +101,14 @@ export default function App() {
     engineRef.current?.setQuality(q);
   };
 
+  const handleSelectTimeOfDay = (t: TimeOfDayPreset) => {
+    engineRef.current?.setTimeOfDay(t);
+  };
+
+  const handleSelectWeather = (w: WeatherPreset) => {
+    engineRef.current?.setWeather(w);
+  };
+
   const handleToggleAdaptive = (enabled: boolean) => {
     engineRef.current?.setAdaptiveResolution(enabled);
   };
@@ -139,6 +159,7 @@ export default function App() {
           onOpenSettings={() => setSettingsOpen(true)}
           onResetCamera={handleResetCamera}
           onSelectQuality={handleSelectQuality}
+          onToggleVehicle={() => engineRef.current?.toggleEnterExitVehicle()}
         />
       )}
 
@@ -157,6 +178,8 @@ export default function App() {
           snapshot={snapshot}
           onClose={() => setSettingsOpen(false)}
           onSelectQuality={handleSelectQuality}
+          onSelectTimeOfDay={handleSelectTimeOfDay}
+          onSelectWeather={handleSelectWeather}
           onToggleAdaptive={handleToggleAdaptive}
         />
       )}

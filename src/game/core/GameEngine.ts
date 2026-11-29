@@ -1,13 +1,22 @@
 import * as THREE from 'three';
-import { GAME_CONFIG, type GameLifecycleState, type QualityLevel } from '../config/config';
+import {
+  GAME_CONFIG,
+  TIME_OF_DAY_PRESETS,
+  type GameLifecycleState,
+  type QualityLevel,
+  type TimeOfDayPreset,
+  type WeatherPreset,
+} from '../config/config';
 import { AssetManager } from '../assets/AssetManager';
 import { RendererManager } from './RendererManager';
 import { PerformanceMonitor } from './PerformanceMonitor';
 import { GameLoop } from './GameLoop';
 import { LightingRig } from './LightingRig';
 import { CityWorld } from '../world/CityWorld';
+import { WeatherSystem } from '../world/WeatherSystem';
 import { clampCameraOutsideColliders, getDistrictDisplayName } from '../world/cityLayoutMath';
 import { BaselineCharacter } from '../player/BaselineCharacter';
+import { VehicleManager } from '../vehicles/VehicleManager';
 import { UIBridge } from '../ui-bridge/UIBridge';
 
 const _desiredCamPos = new THREE.Vector3();
@@ -21,18 +30,23 @@ export class GameEngine {
   private assetManager: AssetManager;
   private lightingRig: LightingRig;
   private world: CityWorld;
+  private weatherSystem: WeatherSystem;
   private player: BaselineCharacter;
+  private vehicleManager: VehicleManager;
   private perfMonitor: PerformanceMonitor;
   private gameLoop: GameLoop | null = null;
   public readonly uiBridge: UIBridge;
 
   private gameState: GameLifecycleState = 'title';
   private quality: QualityLevel = GAME_CONFIG.rendering.defaultQuality;
+  private timeOfDay: TimeOfDayPreset = GAME_CONFIG.rendering.defaultTimeOfDay;
+  private weather: WeatherPreset = GAME_CONFIG.rendering.defaultWeather;
   private disposed = false;
 
   // Input & camera orbit state
   private keysPressed = new Set<string>();
   private jumpQueued = false;
+  private interactQueued = false;
   private cameraYaw = Math.PI;
   private cameraPitch = 0.24;
   private isDraggingCamera = false;
@@ -46,6 +60,7 @@ export class GameEngine {
     this.container = container;
     this.gameState = autostart ? 'playing' : 'title';
     document.body.dataset.state = this.gameState;
+    document.body.dataset.driving = 'false';
 
     const w = container.clientWidth || window.innerWidth;
     const h = container.clientHeight || window.innerHeight;
@@ -62,7 +77,9 @@ export class GameEngine {
     this.assetManager = new AssetManager(4);
     this.lightingRig = new LightingRig(this.scene);
     this.world = new CityWorld();
+    this.weatherSystem = new WeatherSystem();
     this.player = new BaselineCharacter();
+    this.vehicleManager = new VehicleManager();
 
     this.rendererManager = new RendererManager(this.container, (lost) => {
       this.uiBridge.update({ contextLost: lost }, true);
@@ -85,8 +102,17 @@ export class GameEngine {
     ]);
     if (this.disposed) return;
 
+    await this.vehicleManager.initialize(this.assetManager, this.world, caps.isSoftwareGl);
+    if (this.disposed) return;
+
     this.lightingRig.applyQuality(this.quality, caps.isSoftwareGl);
     this.world.applyQuality(this.quality, caps.isSoftwareGl);
+    this.vehicleManager.applyQuality(this.quality, caps.isSoftwareGl);
+    this.applyAtmosphereToSystems(caps.isSoftwareGl);
+
+    await this.rendererManager.initializePostProcessing(this.scene, this.camera);
+    if (this.disposed) return;
+
     const streamAnchorX = this.gameState === 'title' ? 200 : this.player.root.position.x;
     const streamAnchorZ = this.gameState === 'title' ? 0 : this.player.root.position.z;
     this.world.updateStreaming(streamAnchorX, streamAnchorZ, this.quality, true);
@@ -95,7 +121,9 @@ export class GameEngine {
       this.player.root.position.z,
     );
     this.scene.add(this.world.root);
+    this.scene.add(this.weatherSystem.root);
     this.scene.add(this.player.root);
+    this.scene.add(this.vehicleManager.root);
 
     this.smoothLookAt.copy(this.player.root.position).add(new THREE.Vector3(0, GAME_CONFIG.camera.followLookHeight, 0));
     this.snapCameraToState();
@@ -127,6 +155,8 @@ export class GameEngine {
         backend: caps.backend,
         isSoftwareGl: caps.isSoftwareGl,
         gpuVendor: caps.gpuVendor,
+        timeOfDay: this.timeOfDay,
+        weather: this.weather,
         district: initialDistrict,
         districtName: getDistrictDisplayName(initialDistrict),
         activeChunks: this.world.getActiveChunkCount(),
@@ -166,10 +196,13 @@ export class GameEngine {
       this.smoothLookAt.set(90, 14, 24);
       this.camera.lookAt(this.smoothLookAt);
     } else {
-      const dist = GAME_CONFIG.camera.followDistance;
-      const anchorY = p.y + GAME_CONFIG.camera.followLookHeight;
+      const isDriving = Boolean(this.vehicleManager.getActiveVehicle());
+      const dist = isDriving ? GAME_CONFIG.vehicles.cameraFollowDistance : GAME_CONFIG.camera.followDistance;
+      const followH = isDriving ? GAME_CONFIG.vehicles.cameraFollowHeight : GAME_CONFIG.camera.followHeight;
+      const lookH = isDriving ? GAME_CONFIG.vehicles.cameraLookHeight : GAME_CONFIG.camera.followLookHeight;
+      const anchorY = p.y + lookH;
       const rawX = p.x - Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * dist;
-      const rawY = p.y + GAME_CONFIG.camera.followHeight + Math.sin(this.cameraPitch) * dist;
+      const rawY = p.y + followH + Math.sin(this.cameraPitch) * dist;
       const rawZ = p.z - Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * dist;
       const colliders = this.world.getNearbyColliders(p.x, p.z);
       const safe = clampCameraOutsideColliders(p.x, anchorY, p.z, rawX, rawY, rawZ, colliders);
@@ -177,6 +210,57 @@ export class GameEngine {
       this.smoothLookAt.set(p.x, anchorY, p.z);
       this.camera.lookAt(this.smoothLookAt);
     }
+  }
+
+  public toggleEnterExitVehicle(): void {
+    if (this.gameState !== 'playing') return;
+    const active = this.vehicleManager.getActiveVehicle();
+    if (active) {
+      const exitPos = this.vehicleManager.exitActiveVehicle(this.world);
+      if (exitPos) {
+        this.player.root.position.set(
+          exitPos.x,
+          this.world.getFloorHeightAt(exitPos.x, exitPos.z),
+          exitPos.z,
+        );
+      }
+      this.player.root.visible = true;
+      document.body.dataset.driving = 'false';
+      this.emitImmediateSnapshot();
+    } else {
+      const p = this.player.root.position;
+      const nearest = this.vehicleManager.getNearestEnterable(p.x, p.z);
+      if (nearest) {
+        this.vehicleManager.enterVehicle(nearest.id);
+        this.player.root.visible = false;
+        this.cameraYaw = nearest.kinematics.yaw;
+        document.body.dataset.driving = 'true';
+        this.emitImmediateSnapshot();
+      }
+    }
+  }
+
+  private emitImmediateSnapshot(): void {
+    const p = this.player.root.position;
+    const active = this.vehicleManager.getActiveVehicle();
+    const nearby = active ? null : this.vehicleManager.getNearestEnterable(p.x, p.z);
+    const district = this.world.getDistrictAt(p.x, p.z);
+    this.uiBridge.update(
+      {
+        isDriving: Boolean(active),
+        activeVehicleName: active ? active.displayName : null,
+        nearbyVehicleName: nearby ? nearby.displayName : null,
+        vehicleSpeedKmh: active ? Math.round(Math.abs(active.kinematics.speed) * 3.6) : 0,
+        vehicleMarkers: this.vehicleManager.getVehicleRadarMarkers(),
+        district,
+        districtName: getDistrictDisplayName(district),
+        activeChunks: this.world.getActiveChunkCount(),
+        playerX: Math.round(p.x),
+        playerZ: Math.round(p.z),
+        cameraYaw: this.cameraYaw,
+      },
+      true,
+    );
   }
 
   private stepSimulation(fixedDt: number): void {
@@ -200,7 +284,22 @@ export class GameEngine {
         [],
         floorY,
       );
+      this.vehicleManager.updateFixed(
+        fixedDt,
+        { throttle: 0, steer: 0, handbrake: false },
+        200,
+        0,
+        p.x,
+        p.z,
+        false,
+        this.world,
+      );
       return;
+    }
+
+    if (this.interactQueued) {
+      this.interactQueued = false;
+      this.toggleEnterExitVehicle();
     }
 
     const forward =
@@ -216,20 +315,65 @@ export class GameEngine {
     const jumpPressed = this.jumpQueued;
     this.jumpQueued = false;
 
-    const colliders = this.world.getNearbyColliders(p.x, p.z);
-    this.player.updateFixed(
-      fixedDt,
-      {
-        forward,
-        strafe,
-        sprint: this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight'),
-        jumpPressed,
-        cameraYaw: this.cameraYaw,
-      },
-      colliders,
-      this.world.getFloorHeightAt(p.x, p.z),
-    );
-    this.world.updateStreaming(this.player.root.position.x, this.player.root.position.z, this.quality);
+    const activeVehicle = this.vehicleManager.getActiveVehicle();
+
+    if (activeVehicle) {
+      this.vehicleManager.updateFixed(
+        fixedDt,
+        {
+          throttle: forward,
+          steer: strafe,
+          handbrake: this.keysPressed.has('Space'),
+        },
+        activeVehicle.kinematics.x,
+        activeVehicle.kinematics.z,
+        activeVehicle.kinematics.x,
+        activeVehicle.kinematics.z,
+        false,
+        this.world,
+      );
+
+      const vx = activeVehicle.kinematics.x;
+      const vz = activeVehicle.kinematics.z;
+      this.player.root.position.set(vx, this.world.getFloorHeightAt(vx, vz), vz);
+
+      // Gentle chase camera auto-alignment behind car while moving
+      if (!this.isDraggingCamera && !this.keysPressed.has('KeyQ') && !this.keysPressed.has('KeyE')) {
+        if (Math.abs(activeVehicle.kinematics.speed) > 1.8) {
+          let yawDiff = activeVehicle.kinematics.yaw - this.cameraYaw;
+          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+          this.cameraYaw += yawDiff * (1 - Math.exp(-3.4 * fixedDt));
+        }
+      }
+
+      this.world.updateStreaming(vx, vz, this.quality);
+    } else {
+      const colliders = this.world.getNearbyColliders(p.x, p.z);
+      this.player.updateFixed(
+        fixedDt,
+        {
+          forward,
+          strafe,
+          sprint: this.keysPressed.has('ShiftLeft') || this.keysPressed.has('ShiftRight'),
+          jumpPressed,
+          cameraYaw: this.cameraYaw,
+        },
+        colliders,
+        this.world.getFloorHeightAt(p.x, p.z),
+      );
+      this.vehicleManager.updateFixed(
+        fixedDt,
+        { throttle: 0, steer: 0, handbrake: false },
+        this.player.root.position.x,
+        this.player.root.position.z,
+        this.player.root.position.x,
+        this.player.root.position.z,
+        true,
+        this.world,
+      );
+      this.world.updateStreaming(this.player.root.position.x, this.player.root.position.z, this.quality);
+    }
   }
 
   private renderFrame(frameDt: number, rawDt: number): void {
@@ -247,10 +391,13 @@ export class GameEngine {
       this.smoothLookAt.lerp(_desiredLookAt, Math.max(0.05, dampAlpha * 0.5));
       this.camera.lookAt(this.smoothLookAt);
     } else if (this.gameState === 'playing') {
-      const dist = GAME_CONFIG.camera.followDistance;
-      const anchorY = p.y + GAME_CONFIG.camera.followLookHeight;
+      const activeVehicle = this.vehicleManager.getActiveVehicle();
+      const dist = activeVehicle ? GAME_CONFIG.vehicles.cameraFollowDistance : GAME_CONFIG.camera.followDistance;
+      const followH = activeVehicle ? GAME_CONFIG.vehicles.cameraFollowHeight : GAME_CONFIG.camera.followHeight;
+      const lookH = activeVehicle ? GAME_CONFIG.vehicles.cameraLookHeight : GAME_CONFIG.camera.followLookHeight;
+      const anchorY = p.y + lookH;
       const rawX = p.x - Math.sin(this.cameraYaw) * Math.cos(this.cameraPitch) * dist;
-      const rawY = p.y + GAME_CONFIG.camera.followHeight + Math.sin(this.cameraPitch) * dist;
+      const rawY = p.y + followH + Math.sin(this.cameraPitch) * dist;
       const rawZ = p.z - Math.cos(this.cameraYaw) * Math.cos(this.cameraPitch) * dist;
       const colliders = this.world.getNearbyColliders(p.x, p.z);
       const safe = clampCameraOutsideColliders(p.x, anchorY, p.z, rawX, rawY, rawZ, colliders);
@@ -262,6 +409,9 @@ export class GameEngine {
       this.camera.lookAt(this.smoothLookAt);
     }
 
+    const rainX = this.gameState === 'title' ? this.camera.position.x : p.x;
+    const rainZ = this.gameState === 'title' ? this.camera.position.z : p.z;
+    this.weatherSystem.update(frameDt, rainX, rainZ);
     this.lightingRig.updateFollowTarget(p);
     this.rendererManager.render(this.scene, this.camera);
 
@@ -273,6 +423,9 @@ export class GameEngine {
 
     const stats = this.rendererManager.getStats();
     const district = this.world.getDistrictAt(p.x, p.z);
+    const active = this.vehicleManager.getActiveVehicle();
+    const nearby = active ? null : this.vehicleManager.getNearestEnterable(p.x, p.z);
+
     this.uiBridge.update({
       fps: metrics.fps,
       frameTimeMs: metrics.frameTimeMs,
@@ -281,6 +434,11 @@ export class GameEngine {
       drawCalls: stats.drawCalls,
       triangles: stats.triangles,
       playerSpeed: Math.round(this.player.getHorizontalSpeed() * 10) / 10,
+      isDriving: Boolean(active),
+      activeVehicleName: active ? active.displayName : null,
+      nearbyVehicleName: nearby ? nearby.displayName : null,
+      vehicleSpeedKmh: active ? Math.round(Math.abs(active.kinematics.speed) * 3.6) : 0,
+      vehicleMarkers: this.vehicleManager.getVehicleRadarMarkers(),
       district,
       districtName: getDistrictDisplayName(district),
       activeChunks: this.world.getActiveChunkCount(),
@@ -312,6 +470,31 @@ export class GameEngine {
     this.uiBridge.update({ gameState: nextState }, true);
   }
 
+  private applyAtmosphereToSystems(isSoftwareGl: boolean): void {
+    const todCfg = TIME_OF_DAY_PRESETS[this.timeOfDay];
+    const isRain = this.weather === 'rain';
+    this.lightingRig.setAtmosphere(this.timeOfDay, this.weather);
+    this.lightingRig.applyQuality(this.quality, isSoftwareGl);
+    this.world.setWeatherState(isRain, isSoftwareGl);
+    this.world.setTimeOfDayState(todCfg.emissiveMultiplier);
+    this.vehicleManager.setLightingState(todCfg.isNight, isRain);
+    this.weatherSystem.setRainEnabled(isRain);
+  }
+
+  public setTimeOfDay(nextTime: TimeOfDayPreset): void {
+    this.timeOfDay = nextTime;
+    const caps = this.rendererManager.getCapabilities();
+    this.applyAtmosphereToSystems(caps.isSoftwareGl);
+    this.uiBridge.update({ timeOfDay: nextTime }, true);
+  }
+
+  public setWeather(nextWeather: WeatherPreset): void {
+    this.weather = nextWeather;
+    const caps = this.rendererManager.getCapabilities();
+    this.applyAtmosphereToSystems(caps.isSoftwareGl);
+    this.uiBridge.update({ weather: nextWeather }, true);
+  }
+
   public setQuality(nextQuality: QualityLevel): void {
     this.quality = nextQuality;
     const caps = this.rendererManager.getCapabilities();
@@ -319,6 +502,7 @@ export class GameEngine {
     this.rendererManager.applyQuality(nextQuality, resetScale);
     this.lightingRig.applyQuality(nextQuality, caps.isSoftwareGl);
     this.world.applyQuality(nextQuality, caps.isSoftwareGl);
+    this.vehicleManager.applyQuality(nextQuality, caps.isSoftwareGl);
     const activeChunks = this.world.updateStreaming(
       this.player.root.position.x,
       this.player.root.position.z,
@@ -349,6 +533,9 @@ export class GameEngine {
   }
 
   public resetCameraAndPlayer(): void {
+    this.vehicleManager.resetVehicles(this.world);
+    this.player.root.visible = true;
+    document.body.dataset.driving = 'false';
     this.player.resetToSpawn();
     this.world.updateStreaming(this.player.root.position.x, this.player.root.position.z, this.quality, true);
     this.player.root.position.y = this.world.getFloorHeightAt(
@@ -382,6 +569,9 @@ export class GameEngine {
 
     if (e.code === 'Space' && !this.keysPressed.has('Space')) {
       this.jumpQueued = true;
+    }
+    if (e.code === 'KeyF' && !this.keysPressed.has('KeyF')) {
+      this.interactQueued = true;
     }
     this.keysPressed.add(e.code);
   };
@@ -447,7 +637,9 @@ export class GameEngine {
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
     this.resizeObserver?.disconnect();
+    this.vehicleManager.dispose();
     this.player.dispose();
+    this.weatherSystem.dispose();
     this.world.dispose();
     this.lightingRig.dispose();
     this.assetManager.dispose();

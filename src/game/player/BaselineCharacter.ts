@@ -42,7 +42,8 @@ export class BaselineCharacter {
       GAME_CONFIG.player.spawnPosition.z,
     );
 
-    const loaded = await assetManager.loadModel('player_base', () => this.buildProceduralHumanRig());
+    const clothBump = assetManager.getStuccoBumpTexture();
+    const loaded = await assetManager.loadModel('player_base', () => this.buildProceduralHumanRig(clothBump));
     this.isProceduralFallback = loaded.isFallback;
 
     if (!loaded.isFallback) {
@@ -80,95 +81,178 @@ export class BaselineCharacter {
     this.disposables.push(shadowGeo, shadowMat);
   }
 
-  private buildProceduralHumanRig(): THREE.Group {
+  private buildProceduralHumanRig(clothBump: THREE.Texture): THREE.Group {
     const rig = new THREE.Group();
 
-    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc58e6d, roughness: 0.62, metalness: 0.02 });
-    const jacketMat = new THREE.MeshStandardMaterial({ color: 0x1e2c3a, roughness: 0.72, metalness: 0.06 });
-    const teeMat = new THREE.MeshStandardMaterial({ color: 0xe6e4de, roughness: 0.82, metalness: 0.0 });
-    const jeansMat = new THREE.MeshStandardMaterial({ color: 0x26313d, roughness: 0.85, metalness: 0.03 });
-    const shoeMat = new THREE.MeshStandardMaterial({ color: 0xedeff2, roughness: 0.45, metalness: 0.05 });
-    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1e1916, roughness: 0.78, metalness: 0.05 });
-    const glassesMat = new THREE.MeshPhysicalMaterial({ color: 0x0d1014, roughness: 0.1, metalness: 0.4, clearcoat: 1.0 });
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xc58e6d, roughness: 0.58, metalness: 0.02 });
+    const jacketMat = new THREE.MeshStandardMaterial({
+      color: 0x1b2938,
+      bumpMap: clothBump,
+      bumpScale: 0.012,
+      roughness: 0.68,
+      metalness: 0.08,
+    });
+    const teeMat = new THREE.MeshStandardMaterial({
+      color: 0xebe9e2,
+      bumpMap: clothBump,
+      bumpScale: 0.008,
+      roughness: 0.82,
+      metalness: 0.0,
+    });
+    const jeansMat = new THREE.MeshStandardMaterial({
+      color: 0x222d3a,
+      bumpMap: clothBump,
+      bumpScale: 0.014,
+      roughness: 0.84,
+      metalness: 0.03,
+    });
+    const leatherMat = new THREE.MeshStandardMaterial({ color: 0x181514, roughness: 0.45, metalness: 0.15 });
+    const buckleMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.22, metalness: 0.88 });
+    const shoeUpperMat = new THREE.MeshStandardMaterial({ color: 0x262b33, roughness: 0.52, metalness: 0.08 });
+    const shoeSoleMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.64, metalness: 0.02 });
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0x1d1714, roughness: 0.72, metalness: 0.06 });
+    const glassesMat = new THREE.MeshPhysicalMaterial({ color: 0x0d1014, roughness: 0.08, metalness: 0.45, clearcoat: 1.0 });
 
-    this.disposables.push(skinMat, jacketMat, teeMat, jeansMat, shoeMat, hairMat, glassesMat);
+    this.disposables.push(
+      skinMat,
+      jacketMat,
+      teeMat,
+      jeansMat,
+      leatherMat,
+      buckleMat,
+      shoeUpperMat,
+      shoeSoleMat,
+      hairMat,
+      glassesMat,
+    );
 
-    // Pelvis (center at ~0.92m)
-    const pelvisGeo = new THREE.BoxGeometry(0.32, 0.16, 0.2);
+    // Sculpted waist/pelvis cylinder + belt & buckle
+    const pelvisGeo = new THREE.CylinderGeometry(0.148, 0.155, 0.17, 14);
+    pelvisGeo.scale(1.12, 1.0, 0.72);
     const pelvis = new THREE.Mesh(pelvisGeo, jeansMat);
-    pelvis.position.set(0, 0.92, 0);
+    pelvis.position.set(0, 0.91, 0);
     pelvis.castShadow = true;
     rig.add(pelvis);
 
-    // Torso pivot
-    this.torsoPivot.position.set(0, 0.98, 0);
+    const beltGeo = new THREE.CylinderGeometry(0.154, 0.156, 0.042, 14);
+    beltGeo.scale(1.13, 1.0, 0.74);
+    const belt = new THREE.Mesh(beltGeo, leatherMat);
+    belt.position.set(0, 0.985, 0);
+    rig.add(belt);
+
+    const buckleGeo = new THREE.BoxGeometry(0.055, 0.046, 0.025);
+    const buckle = new THREE.Mesh(buckleGeo, buckleMat);
+    buckle.position.set(0, 0.985, 0.114);
+    rig.add(buckle);
+
+    // Torso pivot with extruded beveled jacket silhouette + collar & tee V-neck
+    this.torsoPivot.position.set(0, 0.99, 0);
     rig.add(this.torsoPivot);
 
-    const chestGeo = new THREE.BoxGeometry(0.36, 0.44, 0.21);
+    const torsoShape = new THREE.Shape();
+    torsoShape.moveTo(-0.145, 0.0);
+    torsoShape.lineTo(0.145, 0.0);
+    torsoShape.lineTo(0.195, 0.36);
+    torsoShape.lineTo(0.14, 0.44);
+    torsoShape.lineTo(-0.14, 0.44);
+    torsoShape.lineTo(-0.195, 0.36);
+    torsoShape.closePath();
+
+    const chestGeo = new THREE.ExtrudeGeometry(torsoShape, {
+      depth: 0.15,
+      bevelEnabled: true,
+      bevelThickness: 0.032,
+      bevelSize: 0.022,
+      bevelSegments: 2,
+    });
+    chestGeo.translate(0, 0, -0.075);
     const chest = new THREE.Mesh(chestGeo, jacketMat);
-    chest.position.set(0, 0.22, 0);
     chest.castShadow = true;
     this.torsoPivot.add(chest);
 
-    const teeGeo = new THREE.BoxGeometry(0.15, 0.36, 0.04);
+    const collarGeo = new THREE.TorusGeometry(0.088, 0.024, 8, 16, Math.PI * 1.4);
+    collarGeo.rotateX(Math.PI / 2);
+    collarGeo.rotateZ(Math.PI * 0.8);
+    const collar = new THREE.Mesh(collarGeo, jacketMat);
+    collar.position.set(0, 0.44, -0.01);
+    this.torsoPivot.add(collar);
+
+    const teeGeo = new THREE.CylinderGeometry(0.068, 0.058, 0.36, 10);
+    teeGeo.scale(1.1, 1.0, 0.45);
     const tee = new THREE.Mesh(teeGeo, teeMat);
-    tee.position.set(0, 0.21, 0.105);
+    tee.position.set(0, 0.24, 0.072);
     this.torsoPivot.add(tee);
 
-    // Head pivot
+    // Head pivot with sculpted cranium, jawline, hair sweep & rimmed sunglasses
     this.headPivot.position.set(0, 0.47, 0);
     this.torsoPivot.add(this.headPivot);
 
-    const neckGeo = new THREE.CylinderGeometry(0.055, 0.065, 0.09, 10);
+    const neckGeo = new THREE.CylinderGeometry(0.052, 0.062, 0.095, 12);
     const neck = new THREE.Mesh(neckGeo, skinMat);
     neck.position.set(0, 0.04, 0);
     this.headPivot.add(neck);
 
-    const headGeo = new THREE.SphereGeometry(0.115, 16, 14);
+    const headGeo = new THREE.SphereGeometry(0.112, 18, 14);
+    headGeo.scale(0.9, 1.08, 0.96);
     const head = new THREE.Mesh(headGeo, skinMat);
-    head.scale.set(0.92, 1.08, 0.96);
     head.position.set(0, 0.17, 0);
     head.castShadow = true;
     this.headPivot.add(head);
 
-    const hairGeo = new THREE.SphereGeometry(0.12, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    const hairGeo = new THREE.SphereGeometry(0.118, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.58);
+    hairGeo.scale(0.94, 1.06, 1.02);
     const hair = new THREE.Mesh(hairGeo, hairMat);
-    hair.position.set(0, 0.185, -0.01);
+    hair.position.set(0, 0.184, -0.012);
+    hair.rotation.x = -0.18;
     this.headPivot.add(hair);
 
-    const shadesGeo = new THREE.BoxGeometry(0.16, 0.042, 0.05);
-    const shades = new THREE.Mesh(shadesGeo, glassesMat);
-    shades.position.set(0, 0.18, 0.095);
-    this.headPivot.add(shades);
+    const lensGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.02, 10);
+    lensGeo.rotateX(Math.PI / 2);
+    const lensL = new THREE.Mesh(lensGeo, glassesMat);
+    lensL.scale.set(1.25, 0.85, 1.0);
+    lensL.position.set(-0.042, 0.182, 0.098);
+    const lensR = new THREE.Mesh(lensGeo, glassesMat);
+    lensR.scale.set(1.25, 0.85, 1.0);
+    lensR.position.set(0.042, 0.182, 0.098);
+    const bridgeGeo = new THREE.BoxGeometry(0.16, 0.012, 0.018);
+    const bridge = new THREE.Mesh(bridgeGeo, leatherMat);
+    bridge.position.set(0, 0.19, 0.102);
+    this.headPivot.add(lensL, lensR, bridge);
 
-    // Arms with rounded shoulder caps
-    const shoulderGeo = new THREE.SphereGeometry(0.062, 10, 8);
-    const upperArmGeo = new THREE.CylinderGeometry(0.052, 0.044, 0.3, 10);
-    const forearmGeo = new THREE.CylinderGeometry(0.042, 0.036, 0.28, 10);
-    const handGeo = new THREE.SphereGeometry(0.04, 10, 8);
+    // Sculpted arms with rounded shoulder joints & rolled cuffs
+    const shoulderGeo = new THREE.SphereGeometry(0.064, 12, 10);
+    const upperArmGeo = new THREE.CylinderGeometry(0.056, 0.046, 0.3, 12);
+    const cuffGeo = new THREE.CylinderGeometry(0.048, 0.046, 0.04, 12);
+    const forearmGeo = new THREE.CylinderGeometry(0.042, 0.035, 0.27, 12);
+    const handGeo = new THREE.SphereGeometry(0.038, 10, 8);
 
     const buildArm = (pivot: THREE.Group, xOffset: number) => {
-      pivot.position.set(xOffset, 0.4, 0);
+      pivot.position.set(xOffset, 0.39, 0);
       const shoulder = new THREE.Mesh(shoulderGeo, jacketMat);
       shoulder.castShadow = true;
       const upper = new THREE.Mesh(upperArmGeo, jacketMat);
       upper.position.set(0, -0.15, 0);
       upper.castShadow = true;
+      const cuff = new THREE.Mesh(cuffGeo, jacketMat);
+      cuff.position.set(0, -0.29, 0);
       const lower = new THREE.Mesh(forearmGeo, skinMat);
       lower.position.set(0, -0.42, 0);
       lower.castShadow = true;
       const hand = new THREE.Mesh(handGeo, skinMat);
+      hand.scale.set(0.85, 1.15, 0.72);
       hand.position.set(0, -0.57, 0);
-      pivot.add(shoulder, upper, lower, hand);
+      pivot.add(shoulder, upper, cuff, lower, hand);
       this.torsoPivot.add(pivot);
     };
     buildArm(this.leftArmPivot, -0.22);
     buildArm(this.rightArmPivot, 0.22);
 
-    // Legs
-    const thighGeo = new THREE.CylinderGeometry(0.072, 0.058, 0.44, 10);
-    const calfGeo = new THREE.CylinderGeometry(0.056, 0.044, 0.42, 10);
-    const shoeGeo = new THREE.BoxGeometry(0.1, 0.085, 0.24);
+    // Tapered legs & multi-part sneakers (rubber midsole + dark upper + rounded toe)
+    const thighGeo = new THREE.CylinderGeometry(0.076, 0.06, 0.44, 12);
+    const calfGeo = new THREE.CylinderGeometry(0.058, 0.044, 0.42, 12);
+    const shoeUpperGeo = new THREE.CapsuleGeometry(0.048, 0.12, 4, 8);
+    shoeUpperGeo.rotateX(Math.PI / 2);
+    const shoeSoleGeo = new THREE.BoxGeometry(0.102, 0.032, 0.235);
 
     const buildLeg = (pivot: THREE.Group, xOffset: number) => {
       pivot.position.set(xOffset, 0.86, 0);
@@ -178,10 +262,13 @@ export class BaselineCharacter {
       const calf = new THREE.Mesh(calfGeo, jeansMat);
       calf.position.set(0, -0.62, 0);
       calf.castShadow = true;
-      const shoe = new THREE.Mesh(shoeGeo, shoeMat);
-      shoe.position.set(0, -0.82, 0.045);
-      shoe.castShadow = true;
-      pivot.add(thigh, calf, shoe);
+      const upper = new THREE.Mesh(shoeUpperGeo, shoeUpperMat);
+      upper.position.set(0, -0.8, 0.038);
+      upper.castShadow = true;
+      const sole = new THREE.Mesh(shoeSoleGeo, shoeSoleMat);
+      sole.position.set(0, -0.842, 0.042);
+      sole.castShadow = true;
+      pivot.add(thigh, calf, upper, sole);
       rig.add(pivot);
     };
     buildLeg(this.leftLegPivot, -0.1);
@@ -189,19 +276,25 @@ export class BaselineCharacter {
 
     this.disposables.push(
       pelvisGeo,
+      beltGeo,
+      buckleGeo,
       chestGeo,
+      collarGeo,
       teeGeo,
       neckGeo,
       headGeo,
       hairGeo,
-      shadesGeo,
+      lensGeo,
+      bridgeGeo,
       shoulderGeo,
       upperArmGeo,
+      cuffGeo,
       forearmGeo,
       handGeo,
       thighGeo,
       calfGeo,
-      shoeGeo,
+      shoeUpperGeo,
+      shoeSoleGeo,
     );
 
     return rig;

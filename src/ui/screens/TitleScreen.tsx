@@ -124,7 +124,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* Flat borderless bottom control hint */}
       <div className="text-xs text-stone-300/90 tracking-wide">
-        WASD Move · Shift Run · Space Jump · Drag Mouse Orbit · Esc Pause
+        WASD Move · F Enter Vehicle · Shift Run · Space Jump · Drag Mouse Orbit · Esc Pause
       </div>
     </div>
   );

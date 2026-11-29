@@ -1,21 +1,34 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import { QUALITY_PRESETS, type QualityLevel } from '../../game/config/config';
+import {
+  QUALITY_PRESETS,
+  TIME_OF_DAY_PRESETS,
+  WEATHER_PRESETS,
+  type QualityLevel,
+  type TimeOfDayPreset,
+  type WeatherPreset,
+} from '../../game/config/config';
 import type { GameSnapshot } from '../../game/ui-bridge/UIBridge';
 
 interface SettingsModalProps {
   snapshot: GameSnapshot;
   onClose: () => void;
   onSelectQuality: (q: QualityLevel) => void;
+  onSelectTimeOfDay: (t: TimeOfDayPreset) => void;
+  onSelectWeather: (w: WeatherPreset) => void;
   onToggleAdaptive: (enabled: boolean) => void;
 }
 
 const QUALITIES: QualityLevel[] = ['low', 'medium', 'high'];
+const TIMES_OF_DAY: TimeOfDayPreset[] = ['golden', 'noon', 'night'];
+const WEATHERS: WeatherPreset[] = ['clear', 'rain'];
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   snapshot,
   onClose,
   onSelectQuality,
+  onSelectTimeOfDay,
+  onSelectWeather,
   onToggleAdaptive,
 }) => {
   const activePreset = QUALITY_PRESETS[snapshot.quality];
@@ -72,6 +85,57 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 </button>
               );
             })}
+          </div>
+        </div>
+
+        {/* Time of Day & Weather */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+          <div>
+            <div className="text-xs font-medium text-stone-300 mb-2">Time of Day</div>
+            <div className="grid grid-cols-3 gap-1.5">
+              {TIMES_OF_DAY.map((t) => {
+                const selected = snapshot.timeOfDay === t;
+                const cfg = TIME_OF_DAY_PRESETS[t];
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => onSelectTimeOfDay(t)}
+                    className={`py-2 px-2 rounded-md border text-center text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-amber-500 border-amber-400 text-neutral-950'
+                        : 'bg-neutral-900 border-white/10 text-stone-200 hover:bg-neutral-800'
+                    }`}
+                  >
+                    {cfg.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <div className="text-xs font-medium text-stone-300 mb-2">Weather</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              {WEATHERS.map((w) => {
+                const selected = snapshot.weather === w;
+                const cfg = WEATHER_PRESETS[w];
+                return (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => onSelectWeather(w)}
+                    className={`py-2 px-2 rounded-md border text-center text-xs font-semibold transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-amber-500 border-amber-400 text-neutral-950'
+                        : 'bg-neutral-900 border-white/10 text-stone-200 hover:bg-neutral-800'
+                    }`}
+                  >
+                    {cfg.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

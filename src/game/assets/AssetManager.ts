@@ -8,11 +8,20 @@ import { GAME_CONFIG } from '../config/config';
 import { ASSET_MANIFEST, type AssetManifestEntry } from './AssetManifest';
 import {
   createAsphaltTextureSet,
+  createBrickTextureSet,
+  createCitySignageTexture,
   createConcreteSidewalkSet,
+  createCorrugatedMetalSet,
+  createCurtainGlassSet,
+  createFoliageClusterTexture,
+  createGrassTextureSet,
+  createPalmBarkNormalTexture,
   createRadialContactShadowTexture,
   createStuccoBumpTexture,
   type ProceduralPbrSet,
 } from './ProceduralTextures';
+
+export type PbrTextureKind = 'asphalt' | 'concrete' | 'grass' | 'brick' | 'curtain_glass' | 'metal';
 
 export interface AssetStatusRecord {
   id: string;
@@ -36,6 +45,7 @@ export class AssetManager {
   private loadingManager: THREE.LoadingManager;
 
   private modelCache = new Map<string, GLTF>();
+  private missingPaths = new Set<string>();
   private textureCache = new Map<string, THREE.Texture>();
   private proceduralSets = new Map<string, ProceduralPbrSet>();
   private mixers = new Set<THREE.AnimationMixer>();
@@ -121,6 +131,10 @@ export class AssetManager {
       };
     }
 
+    if (this.missingPaths.has(entry.path)) {
+      return { group: fallbackBuilder(), animations: [], isFallback: true };
+    }
+
     try {
       const response = await fetch(entry.path, {
         method: 'HEAD',
@@ -144,6 +158,7 @@ export class AssetManager {
       };
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'Missing asset file';
+      this.missingPaths.add(entry.path);
       console.warn(`[AssetManager] Missing optional model "${entry.path}" (${reason}). Using procedural fallback.`);
       this.statusRecords.set(id, {
         id,
@@ -159,9 +174,26 @@ export class AssetManager {
     }
   }
 
+  private createProceduralSetByKind(kind: PbrTextureKind): ProceduralPbrSet {
+    switch (kind) {
+      case 'asphalt':
+        return createAsphaltTextureSet(512, this.maxAnisotropy);
+      case 'concrete':
+        return createConcreteSidewalkSet(512, this.maxAnisotropy);
+      case 'grass':
+        return createGrassTextureSet(512, this.maxAnisotropy);
+      case 'brick':
+        return createBrickTextureSet(512, this.maxAnisotropy);
+      case 'curtain_glass':
+        return createCurtainGlassSet(512, this.maxAnisotropy);
+      case 'metal':
+        return createCorrugatedMetalSet(256, this.maxAnisotropy);
+    }
+  }
+
   public async loadPbrTextureSet(
     id: string,
-    kind: 'asphalt' | 'concrete',
+    kind: PbrTextureKind,
     repeatX: number,
     repeatY: number,
   ): Promise<ProceduralPbrSet> {
@@ -172,16 +204,15 @@ export class AssetManager {
     }
 
     const entry = ASSET_MANIFEST[id];
-    const pbrSet =
-      kind === 'asphalt'
-        ? createAsphaltTextureSet(512, this.maxAnisotropy)
-        : createConcreteSidewalkSet(512, this.maxAnisotropy);
+    const pbrSet = this.createProceduralSetByKind(kind);
 
     pbrSet.map.repeat.set(repeatX, repeatY);
+    pbrSet.normalMap.repeat.set(repeatX, repeatY);
     pbrSet.roughnessMap.repeat.set(repeatX, repeatY);
+    pbrSet.aoMap.repeat.set(repeatX, repeatY);
     pbrSet.bumpMap.repeat.set(repeatX, repeatY);
 
-    if (entry) {
+    if (entry && !this.missingPaths.has(entry.path)) {
       try {
         const res = await fetch(entry.path, {
           method: 'HEAD',
@@ -208,6 +239,7 @@ export class AssetManager {
         this.statusRecords.set(id, { id, path: entry.path, status: 'loaded' });
       } catch (err) {
         const reason = err instanceof Error ? err.message : 'Missing texture file';
+        this.missingPaths.add(entry.path);
         console.warn(`[AssetManager] Missing optional texture "${entry.path}" (${reason}). Using procedural PBR set.`);
         this.statusRecords.set(id, {
           id,
@@ -219,7 +251,9 @@ export class AssetManager {
     }
 
     this.textureCache.set(`${cacheKey}:map`, pbrSet.map);
+    this.textureCache.set(`${cacheKey}:normal`, pbrSet.normalMap);
     this.textureCache.set(`${cacheKey}:rough`, pbrSet.roughnessMap);
+    this.textureCache.set(`${cacheKey}:ao`, pbrSet.aoMap);
     this.textureCache.set(`${cacheKey}:bump`, pbrSet.bumpMap);
     this.proceduralSets.set(cacheKey, pbrSet);
     return pbrSet;
@@ -227,7 +261,7 @@ export class AssetManager {
 
   public async loadHdriEnvironment(id: string): Promise<THREE.Texture | null> {
     const entry = ASSET_MANIFEST[id];
-    if (!entry) return null;
+    if (!entry || this.missingPaths.has(entry.path)) return null;
 
     try {
       const res = await fetch(entry.path, {
@@ -247,6 +281,7 @@ export class AssetManager {
       return tex;
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'Missing HDRI file';
+      this.missingPaths.add(entry.path);
       console.warn(`[AssetManager] Missing optional HDRI "${entry.path}" (${reason}). Using RoomEnvironment IBL.`);
       this.statusRecords.set(id, {
         id,
@@ -277,6 +312,34 @@ export class AssetManager {
     return tex;
   }
 
+  public getFoliageClusterTexture(): THREE.CanvasTexture {
+    const key = 'procedural:foliage_cluster';
+    const existing = this.textureCache.get(key);
+    if (existing) return existing as THREE.CanvasTexture;
+    const tex = createFoliageClusterTexture(256);
+    this.textureCache.set(key, tex);
+    return tex;
+  }
+
+  public getCitySignageTexture(): THREE.CanvasTexture {
+    const key = 'procedural:city_signage';
+    const existing = this.textureCache.get(key);
+    if (existing) return existing as THREE.CanvasTexture;
+    const tex = createCitySignageTexture();
+    this.textureCache.set(key, tex);
+    return tex;
+  }
+
+  public getPalmBarkNormalTexture(): THREE.CanvasTexture {
+    const key = 'procedural:palm_bark_normal';
+    const existing = this.textureCache.get(key);
+    if (existing) return existing as THREE.CanvasTexture;
+    const tex = createPalmBarkNormalTexture(256);
+    tex.repeat.set(1, 5);
+    this.textureCache.set(key, tex);
+    return tex;
+  }
+
   public dispose(): void {
     for (const mixer of this.mixers) {
       mixer.stopAllAction();
@@ -288,6 +351,7 @@ export class AssetManager {
     }
     this.textureCache.clear();
     this.proceduralSets.clear();
+    this.missingPaths.clear();
 
     for (const gltf of this.modelCache.values()) {
       gltf.scene.traverse((obj) => {

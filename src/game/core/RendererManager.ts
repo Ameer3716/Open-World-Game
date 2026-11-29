@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GAME_CONFIG, QUALITY_PRESETS, type QualityLevel, type RenderBackendType } from '../config/config';
 import { getClampedPixelRatio } from './foundationMath';
+import { PostProcessingPipeline } from './PostProcessingPipeline';
 
 export interface RendererCapabilitiesInfo {
   backend: RenderBackendType;
@@ -55,6 +56,7 @@ export class RendererManager {
   private container: HTMLElement;
   private renderer!: AnyThreeRenderer;
   private webglRenderer: THREE.WebGLRenderer | null = null;
+  private postProcessing = new PostProcessingPipeline();
   private capabilitiesInfo: RendererCapabilitiesInfo = {
     backend: 'webgl2',
     isSoftwareGl: false,
@@ -180,6 +182,22 @@ export class RendererManager {
     canvas.addEventListener('webglcontextrestored', this.contextRestoredHandler);
   }
 
+  public async initializePostProcessing(scene: THREE.Scene, camera: THREE.PerspectiveCamera): Promise<void> {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    await this.postProcessing.initialize({
+      webglRenderer: this.webglRenderer,
+      rawRenderer: this.renderer,
+      scene,
+      camera,
+      width: w,
+      height: h,
+      isSoftwareGl: this.capabilitiesInfo.isSoftwareGl,
+      backend: this.capabilitiesInfo.backend,
+      quality: this.currentQuality,
+    });
+  }
+
   public getCapabilities(): RendererCapabilitiesInfo {
     return this.capabilitiesInfo;
   }
@@ -203,6 +221,12 @@ export class RendererManager {
       ? 1
       : getClampedPixelRatio(window.devicePixelRatio, quality, resolutionScale);
     this.renderer.setPixelRatio(pixelRatio);
+    this.postProcessing.applyQuality(quality, this.capabilitiesInfo.isSoftwareGl);
+    this.postProcessing.resize(
+      this.container.clientWidth || window.innerWidth,
+      this.container.clientHeight || window.innerHeight,
+      pixelRatio,
+    );
   }
 
   public setResolutionScale(scale: number): void {
@@ -217,6 +241,7 @@ export class RendererManager {
       : getClampedPixelRatio(window.devicePixelRatio, this.currentQuality, this.currentResolutionScale);
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.setSize(safeW, safeH, false);
+    this.postProcessing.resize(safeW, safeH, pixelRatio);
   }
 
   public precompile(scene: THREE.Scene, camera: THREE.Camera): void {
@@ -227,7 +252,9 @@ export class RendererManager {
   }
 
   public render(scene: THREE.Scene, camera: THREE.Camera): void {
-    this.renderer.render(scene, camera);
+    if (!this.postProcessing.render()) {
+      this.renderer.render(scene, camera);
+    }
   }
 
   public getStats(): RendererFrameStats {
@@ -246,6 +273,7 @@ export class RendererManager {
       canvas.removeEventListener('webglcontextlost', this.contextLostHandler);
       canvas.removeEventListener('webglcontextrestored', this.contextRestoredHandler);
     }
+    this.postProcessing.dispose();
     this.renderer?.dispose();
     if (canvas && canvas.parentElement === this.container) {
       this.container.removeChild(canvas);

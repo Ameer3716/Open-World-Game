@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Compass, Pause, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { Car, Compass, Pause, RotateCcw, SlidersHorizontal } from 'lucide-react';
 import { GAME_CONFIG, type QualityLevel } from '../../game/config/config';
 import type { GameSnapshot } from '../../game/ui-bridge/UIBridge';
 import { generateBlockPlan, worldToChunkCoords } from '../../game/world/cityLayoutMath';
@@ -10,6 +10,7 @@ interface FoundationHudProps {
   onOpenSettings: () => void;
   onResetCamera: () => void;
   onSelectQuality: (q: QualityLevel) => void;
+  onToggleVehicle: () => void;
 }
 
 const QUALITY_LEVELS: Array<{ id: QualityLevel; short: string }> = [
@@ -24,6 +25,7 @@ export const FoundationHud: React.FC<FoundationHudProps> = ({
   onOpenSettings,
   onResetCamera,
   onSelectQuality,
+  onToggleVehicle,
 }) => {
   const resPercent = Math.round(snapshot.resolutionScale * 100);
   const { cx, cz } = worldToChunkCoords(snapshot.playerX, snapshot.playerZ);
@@ -42,7 +44,6 @@ export const FoundationHud: React.FC<FoundationHudProps> = ({
   const mapRadiusMeters = 180;
   const viewHalf = 56;
   const toMapScale = viewHalf / mapRadiusMeters;
-  // Heading in degrees where yaw=PI looks toward -Z (North = up on map)
   const headingDeg = ((Math.PI - snapshot.cameraYaw) * 180) / Math.PI;
 
   return (
@@ -148,7 +149,7 @@ export const FoundationHud: React.FC<FoundationHudProps> = ({
 
       {/* Bottom perimeter strip */}
       <div className="flex items-end justify-between gap-4">
-        {/* Bottom-left compact city radar + district & speed */}
+        {/* Bottom-left compact city radar + district & speed + vehicle interaction */}
         <div className="flex items-end gap-3">
           <div className="p-1.5 rounded-md bg-neutral-950/90 border border-white/15 shadow-lg">
             <svg
@@ -197,6 +198,22 @@ export const FoundationHud: React.FC<FoundationHudProps> = ({
                 );
               })}
 
+              {/* Live nearby & traffic vehicle markers */}
+              {snapshot.vehicleMarkers.map((vm) => {
+                const vx = (vm.x - snapshot.playerX) * toMapScale;
+                const vz = (vm.z - snapshot.playerZ) * toMapScale;
+                if (Math.abs(vx) > viewHalf || Math.abs(vz) > viewHalf) return null;
+                return (
+                  <circle
+                    key={vm.id}
+                    cx={vx}
+                    cy={vz}
+                    r={vm.isActive ? 2.6 : 1.7}
+                    fill={vm.isActive ? '#F59E0B' : vm.isPolice ? '#60A5FA' : '#E2E8F0'}
+                  />
+                );
+              })}
+
               {/* Player directional arrow at radar center */}
               <g transform={`rotate(${headingDeg})`}>
                 <polygon points="0,-6 4.5,5 0,2.5 -4.5,5" fill="#F59E0B" stroke="#09090B" strokeWidth="1" />
@@ -204,25 +221,68 @@ export const FoundationHud: React.FC<FoundationHudProps> = ({
             </svg>
           </div>
 
-          <div className="px-3.5 py-2 rounded-md bg-neutral-950/90 border border-white/12">
-            <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-400 font-semibold">
-              <Compass className="w-3 h-3" />
-              <span data-testid="district-name">{snapshot.districtName}</span>
-            </div>
-            <div className="flex items-baseline gap-3 mt-0.5">
-              <div className="font-mono-tabular text-lg font-semibold text-white leading-tight">
-                {Math.round(snapshot.playerSpeed)}{' '}
-                <span className="text-xs font-normal text-stone-400">m/s</span>
+          <div className="flex flex-col gap-2">
+            {snapshot.nearbyVehicleName && !snapshot.isDriving && (
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleVehicle();
+                }}
+                className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-md bg-amber-500 hover:bg-amber-400 text-neutral-950 text-xs font-semibold shadow-md transition-colors cursor-pointer"
+                data-testid="enter-vehicle-prompt"
+              >
+                <Car className="w-3.5 h-3.5" />
+                <span>[F] Enter {snapshot.nearbyVehicleName}</span>
+              </button>
+            )}
+
+            {snapshot.isDriving && (
+              <button
+                type="button"
+                tabIndex={-1}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  onToggleVehicle();
+                }}
+                className="pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-md bg-neutral-950/92 border border-amber-500/40 text-amber-400 hover:bg-neutral-900 text-xs font-semibold transition-colors cursor-pointer"
+                data-testid="exit-vehicle-prompt"
+              >
+                <Car className="w-3.5 h-3.5" />
+                <span>{snapshot.activeVehicleName} · [F] Exit</span>
+              </button>
+            )}
+
+            <div className="px-3.5 py-2 rounded-md bg-neutral-950/90 border border-white/12">
+              <div className="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-amber-400 font-semibold">
+                <Compass className="w-3 h-3" />
+                <span data-testid="district-name">{snapshot.districtName}</span>
               </div>
-              <div className="font-mono-tabular text-[11px] text-stone-400">
-                X {snapshot.playerX} · Z {snapshot.playerZ}
+              <div className="flex items-baseline gap-3 mt-0.5">
+                {snapshot.isDriving ? (
+                  <div className="font-mono-tabular text-lg font-semibold text-white leading-tight">
+                    {snapshot.vehicleSpeedKmh}{' '}
+                    <span className="text-xs font-normal text-stone-400">km/h</span>
+                  </div>
+                ) : (
+                  <div className="font-mono-tabular text-lg font-semibold text-white leading-tight">
+                    {Math.round(snapshot.playerSpeed)}{' '}
+                    <span className="text-xs font-normal text-stone-400">m/s</span>
+                  </div>
+                )}
+                <div className="font-mono-tabular text-[11px] text-stone-400">
+                  X {snapshot.playerX} · Z {snapshot.playerZ}
+                </div>
               </div>
             </div>
           </div>
         </div>
 
         <div className="hidden md:block text-xs text-stone-200/85 bg-neutral-950/75 px-3 py-1.5 rounded border border-white/10">
-          WASD Move · Shift Run · Space Jump · Drag Orbit · Esc Pause
+          {snapshot.isDriving
+            ? 'W/S Drive · A/D Steer · Space Handbrake · F Exit · Esc Pause'
+            : 'WASD Move · Shift Run · F Enter Vehicle · Space Jump · Esc Pause'}
         </div>
       </div>
     </div>

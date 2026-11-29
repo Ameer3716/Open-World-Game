@@ -4,9 +4,12 @@ import {
   type GameLifecycleState,
   type QualityLevel,
   type RenderBackendType,
+  type TimeOfDayPreset,
+  type WeatherPreset,
 } from '../config/config';
 import { shouldEmitUISnapshot } from '../core/foundationMath';
 import type { AssetStatusRecord } from '../assets/AssetManager';
+import type { VehicleRadarMarker } from '../vehicles/VehicleManager';
 
 export interface GameSnapshot {
   gameState: GameLifecycleState;
@@ -14,6 +17,8 @@ export interface GameSnapshot {
   isSoftwareGl: boolean;
   gpuVendor: string;
   quality: QualityLevel;
+  timeOfDay: TimeOfDayPreset;
+  weather: WeatherPreset;
   adaptiveResolution: boolean;
   resolutionScale: number;
   fps: number;
@@ -24,6 +29,11 @@ export interface GameSnapshot {
   pausedByVisibility: boolean;
   contextLost: boolean;
   playerSpeed: number;
+  isDriving: boolean;
+  activeVehicleName: string | null;
+  nearbyVehicleName: string | null;
+  vehicleSpeedKmh: number;
+  vehicleMarkers: VehicleRadarMarker[];
   district: DistrictId;
   districtName: string;
   activeChunks: number;
@@ -48,6 +58,8 @@ export class UIBridge {
       isSoftwareGl: false,
       gpuVendor: 'Initializing...',
       quality: initialQuality,
+      timeOfDay: GAME_CONFIG.rendering.defaultTimeOfDay,
+      weather: GAME_CONFIG.rendering.defaultWeather,
       adaptiveResolution: GAME_CONFIG.performance.adaptiveResolutionDefault,
       resolutionScale: 1.0,
       fps: 60,
@@ -58,6 +70,11 @@ export class UIBridge {
       pausedByVisibility: false,
       contextLost: false,
       playerSpeed: 0,
+      isDriving: false,
+      activeVehicleName: null,
+      nearbyVehicleName: null,
+      vehicleSpeedKmh: 0,
+      vehicleMarkers: [],
       district: 'downtown',
       districtName: 'Downtown Core',
       activeChunks: 0,

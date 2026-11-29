@@ -1,0 +1,6 @@
+{
+  "name": "Solis Coast",
+  "description": "Original modern open-world crime-action game built with TypeScript, Three.js, and WebGPU-first rendering.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1278 @@
+# **SOFTWARE REQUIREMENTS SPECIFICATION (SRS)**
+
+## **Original Open-World Crime-Action Game — Version 2.0**
+
+Updated specification
+
+November 2026
+
+# **Next-Generation Open World**
+
+**Graphics target:** GTA VI-inspired photorealism.
+
+**Platforms:** Web browsers, Android and iOS.
+
+**Core technology:** TypeScript + Three.js + WebGPU.
+
+**Design objective:** An original, realistic, modern open-world crime-action game with an interactive city, vehicles, pedestrians, police, weapons, missions and a living environment.
+
+[Grand Theft Auto VI trailer: six hidden details about Rockstar's blockbuster new game | Top Gear](https://images.openai.com/static-rsc-4/NZzjUKemDBvcGzL966_aZmOp94Q5YzE6z3DwOmCcJweiZNqOfLqxoqCLTUym_I8Y0RsQGubRfCldHuwfv-ksZm426_HxQDk04L1IMi2RDobTCHOlQg7ZgIKg9sjKDCy1De7naIp3_D_HLzefpcV7D3-kJDe9fptfAdJ8egCBVmU?purpose=inline)
+
+[GTA 6 dévoile ses prix et bonus de précommande sur PS5, Xbox Series, ainsi que de nouvelles images officielles ! - Millenium](https://images.openai.com/static-rsc-4/UG-oVxqCfsNavI4rynBP8vQo70psfUFJi7hzDi43U_9dJWzcSfVWPNf2h8GvTty6tnx2e7J-u_Fc9dF5XqhgBLfP8T9xij6NXBUbrrAf7f-pqTilHmVtOG7DCvRBWzQ83FyKNmJoTjcuwHN9nfvFmhkSV1I2Tq0Hmt3nmV80RgA?purpose=inline)
+
+[GTA 6 Gameplay Reveal: Full 26-Minute Breakdown | COYA](https://images.openai.com/static-rsc-4/PaOLEjnyzcjxUO_XwrU11-nxaztwGwA_2nPTjOtSJlfzzIGuZfUvDJMqZERJJYYuP1faVk9a-BNfgQq1N8i40G_dDsrI80nPb0LzS__R3phjI4wQM1OIpIvFt4uzAxWayUdngSm0AmAUI7VCeGVySyS_FiYe9_cQSDTla_KGVMI?purpose=inline)
+
+11
+
+Visual references only. All game environments, characters, names, models and intellectual property will be original.
+
+# **1. Project vision and objectives**
+
+### **1.1 Main objective**
+
+Develop an original, modern open-world crime-action game with high-quality graphics inspired by the visual standards of modern AAA games, particularly GTA VI.
+
+The game must feature realistic human proportions, detailed vehicles, realistic buildings, advanced lighting, dynamic weather, traffic, pedestrians, police systems, weapons, stores, missions and an explorable city.
+
+The game must work in browsers and later be packaged as Android and iOS applications.
+
+### **1.2 Visual objectives**
+
+The game must NOT look like Minecraft, Roblox, a block-building game or a low-poly prototype.
+
+The intended appearance includes:
+
+- Realistic human proportions and character models.
+- High-quality PBR materials.
+- Detailed architectural models and facades.
+- Realistic vehicle bodies, glass, interiors and reflections.
+- Natural vegetation and realistic foliage.
+- Dynamic day/night lighting.
+- Realistic rain, wet surfaces, puddles and reflections.
+- Environmental haze and atmospheric effects.
+- Detailed streets, signs, street furniture and city infrastructure.
+- Smooth character and vehicle animation.
+
+Temporary primitive shapes are permitted only as fallbacks when an intended model is unavailable.
+
+**Important:** GTA VI is the visual reference, not a claim that browser/mobile hardware can reproduce its complete console-level rendering quality. The goal is to achieve the highest practical realism within our platform and performance limits.
+
+# **2. Target platforms and performance**
+
+### **2.1 Platforms**
+
+| Platform            | Requirement                |
+| ------------------- | -------------------------- |
+| Desktop browsers    | Supported                  |
+| Android browsers    | Supported                  |
+| iOS Safari          | Supported                  |
+| Android application | Future Capacitor packaging |
+| iOS application     | Future Capacitor packaging |
+
+The application must use landscape orientation for gameplay.
+
+### **2.2 Performance targets**
+
+| Hardware category | Target                            |
+| ----------------- | --------------------------------- |
+| Mid-range phones  | Minimum 30 FPS                    |
+| High-end phones   | Target 60 FPS                     |
+| Desktop computers | Target 60 FPS or higher           |
+| Low quality       | Optimized for weaker devices      |
+| Medium quality    | Balanced graphics and performance |
+| High quality      | Maximum practical visual quality  |
+
+Performance must be measured using real devices.
+
+The game must dynamically reduce rendering resolution and expensive visual effects when FPS decreases.
+
+Additional requirements:
+
+- Cap pixel ratio at 1.5.
+- Pause simulation when the browser tab or application is hidden.
+- Avoid unnecessary background processing.
+- Monitor memory consumption.
+- Avoid memory leaks.
+- Dispose of unused resources.
+- Maintain stable performance during long gameplay sessions.
+
+# **3. Technology stack**
+
+This is the updated and mandatory technology architecture.
+
+## **3.1 Core technology**
+
+| Component                 | Selected technology     |
+| ------------------------- | ----------------------- |
+| Programming language      | TypeScript              |
+| Game engine               | Three.js                |
+| Build system              | Vite                    |
+| Primary rendering backend | WebGPU                  |
+| Compatibility backend     | WebGL 2                 |
+| Shader technology         | Three.js TSL / WGSL     |
+| UI framework              | React                   |
+| Styling                   | CSS                     |
+| 3D model format           | glTF 2.0 / GLB          |
+| Character animation       | Three.js AnimationMixer |
+| Model compression         | Draco + Meshopt         |
+| Texture compression       | KTX2 / Basis Universal  |
+| Audio system              | Web Audio API           |
+| Mobile packaging          | Capacitor               |
+| Testing                   | Vitest + Playwright     |
+
+### **3.2 Rendering architecture**
+
+Updated graphics architecture
+
+The project will use a WebGPU-first rendering architecture.
+
+**Game World**
+
+Three.js scene, camera, lighting, materials and objects
+
+**Renderer Abstraction**
+
+Capability detection and backend selection
+
+Primary
+
+**WebGPURenderer**
+
+Modern GPU pipeline
+
+Fallback
+
+**WebGLRenderer**
+
+WebGL 2 compatibility
+
+Both backends must preserve core gameplay and shared scene compatibility.
+
+The rendering system must:
+
+1. Detect supported GPU capabilities.
+2. Select WebGPU when available and validated.
+3. Use WebGL 2 when WebGPU is unavailable or unsuitable.
+4. Maintain shared scene, asset and gameplay systems.
+5. Disable unsupported visual effects gracefully.
+6. Never crash because a rendering feature is unavailable.
+
+Three.js TSL will be used for custom shaders and GPU effects where appropriate.
+
+Advanced rendering features must not be forced onto devices that cannot handle them.
+
+### **3.3 Framework separation**
+
+React is exclusively responsible for:
+
+- HUD.
+- Menus.
+- Touch controls.
+- Shop screens.
+- Settings.
+- Dialogue screens.
+- Pause interface.
+- Game-state presentation.
+
+React must NOT manage:
+
+- 3D objects.
+- Vehicles.
+- NPCs.
+- Physics.
+- Combat.
+- Camera movement.
+- World simulation.
+- Rendering loop.
+
+The actual game must run through plain TypeScript classes and a dedicated `requestAnimationFrame` loop outside React.
+
+The React interface reads data through a small UI bridge. Game-state snapshots must update no more than 10 times per second during normal gameplay.
+
+No React Three Fiber.
+
+# **4. Project architecture**
+
+The project must maintain this folder structure:
+
+```
+project/
+│
+├── public/
+│   ├── models/
+│   ├── textures/
+│   │   ├── asphalt/
+│   │   ├── concrete/
+│   │   ├── brick/
+│   │   ├── glass/
+│   │   ├── metal/
+│   │   ├── wood/
+│   │   ├── vegetation/
+│   │   └── character/
+│   ├── hdri/
+│   └── audio/
+│
+├── src/
+│   ├── game/
+│   │   ├── core/
+│   │   ├── world/
+│   │   ├── player/
+│   │   ├── vehicles/
+│   │   ├── npc/
+│   │   ├── combat/
+│   │   ├── police/
+│   │   ├── missions/
+│   │   ├── shops/
+│   │   ├── audio/
+│   │   ├── save/
+│   │   ├── assets/
+│   │   ├── ui-bridge/
+│   │   └── config/
+│   │
+│   ├── ui/
+│   │   ├── components/
+│   │   ├── screens/
+│   │   ├── hud/
+│   │   └── controls/
+│   │
+│   ├── App.tsx
+│   └── main.tsx
+│
+├── ARCHITECTURE.md
+├── ASSET_LICENSES.md
+├── package.json
+├── vite.config.ts
+└── tsconfig.json
+```
+
+### **4.1 Configuration requirements**
+
+All tunable values must be centralized in `config.ts`.
+
+This includes:
+
+- Player movement speeds.
+- Player health and armor.
+- Vehicle handling.
+- Weapon statistics.
+- NPC density.
+- Traffic density.
+- Police response levels.
+- Shop prices.
+- Mission rewards.
+- Rendering budgets.
+- Quality settings.
+- Asset manifest.
+- Streaming distance.
+- Shadow settings.
+- Audio settings.
+
+Avoid scattering hardcoded gameplay values across multiple classes.
+
+### **4.2 Documentation**
+
+Maintain `ARCHITECTURE.md`.
+
+It must explain:
+
+- Project folder structure.
+- Game loop.
+- Renderer architecture.
+- Asset loading.
+- World streaming.
+- Player system.
+- Vehicle system.
+- NPC system.
+- Combat system.
+- Police system.
+- Mission system.
+- Shop system.
+- How to add a vehicle.
+- How to add a weapon.
+- How to add a shop.
+- How to add a character model.
+
+Update this document after every development stage.
+
+# **5. Advanced graphics and rendering requirements**
+
+This is the most important visual section of the updated SRS.
+
+## **5.1 Physically based rendering**
+
+The game must use physically based materials.
+
+Required features:
+
+- Base color maps.
+- Normal maps.
+- Roughness maps.
+- Metallic maps.
+- Ambient occlusion maps.
+- Emissive materials where applicable.
+- Physically based glass.
+- Reflective metallic vehicle surfaces.
+
+Use Three.js MeshStandardMaterial, MeshPhysicalMaterial and appropriate TSL/Node Materials.
+
+Avoid flat, untextured default materials in finished environments.
+
+## **5.2 Lighting system**
+
+The graphics system must implement:
+
+- HDRI environment lighting.
+- Image-based lighting.
+- Dynamic sunlight.
+- Warm sunset and sunrise.
+- Soft shadows.
+- Ambient lighting.
+- Artificial lights.
+- Streetlights.
+- Vehicle headlights.
+- Building window lights.
+- Nighttime city illumination.
+- Environmental haze.
+
+Use ACES filmic tone mapping and subtle color grading.
+
+One principal shadow-casting directional light should follow the player using a limited shadow area.
+
+## **5.3 Advanced visual effects**
+
+| Feature                  | Requirement                       |
+| ------------------------ | --------------------------------- |
+| Ambient occlusion        | High and Medium where affordable  |
+| Screen-space reflections | High where supported              |
+| Bloom                    | High                              |
+| Film grain               | Optional High                     |
+| Screen-space GI          | High-end experimental enhancement |
+| Distance haze            | All quality levels                |
+| Motion effects           | Optional                          |
+| Dynamic shadows          | Quality dependent                 |
+| Dynamic exposure         | Optional                          |
+
+All post-processing must be scalable and independently switchable.
+
+Do not depend on unsupported effects to render the game.
+
+## **5.4 Weather and environment**
+
+The world must include:
+
+- Clear weather.
+- Cloudy weather.
+- Rain.
+- Heavy rain.
+- Day/night cycle.
+- Dawn and sunset.
+- Nighttime lighting.
+- Wet road surfaces.
+- Puddles.
+- Rain particles.
+- Environmental fog and haze.
+
+Wet surfaces must react to lighting and show appropriate reflections.
+
+## **5.5 Road and building details**
+
+Roads must have:
+
+- Textured asphalt.
+- Normal maps.
+- Worn lane markings.
+- Road cracks.
+- Repair patches.
+- Crossings.
+- Sidewalks.
+- Drainage details.
+- Rain-related wetness.
+
+Buildings must feature:
+
+- Realistic facades.
+- Windows.
+- Balconies.
+- AC units.
+- Signs.
+- Billboards.
+- Rooftop machinery.
+- Exterior lighting.
+- Different architectural styles.
+
+Street environments must include:
+
+- Power poles.
+- Power lines.
+- Streetlamps.
+- Trees.
+- Bins.
+- Benches.
+- Bus stops.
+- Fences.
+- Parked cars.
+- Store signs.
+- Road barriers.
+- Street decorations.
+
+# **6. Asset pipeline**
+
+All models, sounds and textures must be loaded through a centralized asset system.
+
+### **6.1 Asset formats**
+
+| Asset               | Format                    |
+| ------------------- | ------------------------- |
+| 3D models           | GLB / glTF                |
+| Compressed geometry | Draco / Meshopt           |
+| Textures            | KTX2 / Basis              |
+| HDR environments    | HDR / EXR where supported |
+| Audio               | OGG / MP3 / WAV           |
+
+### **6.2 Required loaders**
+
+Implement:
+
+- GLTFLoader.
+- DRACOLoader.
+- MeshoptDecoder.
+- KTX2Loader.
+- AnimationMixer.
+
+Characters must use AnimationMixer for animation playback.
+
+Vehicle parts must be found by their node names:
+
+```
+wheel_FL
+wheel_FR
+wheel_RL
+wheel_RR
+door_L
+door_R
+```
+
+Vehicle wheel rotation and door animation must be controlled by code.
+
+### **6.3 Missing asset behavior**
+
+The game must never crash because an asset cannot load.
+
+When an asset is missing:
+
+1. Log a warning.
+2. Display an appropriate fallback.
+3. Continue running.
+4. Preserve the expected object interface.
+5. Allow the missing model to be added later.
+
+Cache loaded models and textures. Never repeatedly load the same asset.
+
+Use InstancedMesh for repeated objects.
+
+### **6.4 Asset budgets**
+
+| Asset                    | Maximum target              |
+| ------------------------ | --------------------------- |
+| Character                | 10,000 triangles            |
+| Vehicle                  | 12,000 triangles            |
+| Distant vehicle          | 4,000 triangles             |
+| Building                 | 5,000 triangles             |
+| Common texture           | 1,024 px                    |
+| High-quality texture     | Selective higher resolution |
+| Visible triangles (High) | Approximately 500,000       |
+| Visible triangles (Low)  | Approximately 200,000       |
+| Draw calls               | Target maximum 300          |
+
+These are starting budgets, not substitutes for profiling.
+
+### **6.5 Licensing**
+
+Only use:
+
+- CC0 assets.
+- CC-BY assets with required attribution.
+- Properly licensed commercial assets.
+- Original models and textures.
+
+Maintain `ASSET_LICENSES.md` containing:
+
+| Field       | Description        |
+| ----------- | ------------------ |
+| Asset       | Filename           |
+| Author      | Creator            |
+| URL         | Source             |
+| Licence     | Applicable licence |
+| Attribution | Required credit    |
+
+After every stage, provide the exact assets I need to download and their destination folders.
+
+# **7. Performance and optimization**
+
+The game must be designed for mobile hardware from the beginning.
+
+Mandatory techniques:
+
+1. InstancedMesh for repeated objects.
+2. LOD for distant objects.
+3. Frustum culling.
+4. Spatial chunk streaming.
+5. Object pools for bullets, vehicles, NPCs and effects.
+6. Dispose unused geometries, materials and textures.
+7. Fixed physics timestep.
+8. Separate simulation and rendering.
+9. Avoid memory allocation inside per-frame loops.
+10. Adaptive rendering resolution.
+11. Controlled shadow distance.
+12. Quality-dependent NPC density.
+
+### **Collision system**
+
+Do not introduce a heavyweight physics engine.
+
+Use:
+
+- Circle-versus-rectangle collision.
+- Spatial grid.
+- Simple vehicle collision checks.
+- Building collision boundaries.
+- Player collision.
+- Vehicle-versus-prop collision.
+- Vehicle-versus-vehicle collision.
+
+Physics updates must use a fixed timestep independent of rendering FPS.
+
+# **8. Controls and interface**
+
+### **8.1 Mobile controls**
+
+[Лучшие игры на Андроид — топ выбор 2026 года](https://images.openai.com/static-rsc-4/B56vMGol_s8SZgDBENRc1yUIJZyGo26wvpzyNUVMx3S-yP_QQL7fIRHygoPSxntZVCbMoFU6lq52FYCWjIgbbhZr1fP8AJqYtROO4trzMxyOip1cmNKTgY36ZjfXHE9bB9WeQx8F823ZkAOPPK3p4o8Of6NjG1j8bzUs8maMdUE?purpose=inline)
+
+[games.pikabu.ru](https://games.pikabu.ru/blog/luchshie-igri-na-android?utm_source=chatgpt.com)
+
+Required controls:
+
+- Left-side movement joystick.
+- Right-side camera drag.
+- Run button.
+- Jump button.
+- Attack button.
+- Weapon swap.
+- Reload.
+- Enter/exit vehicle.
+- Driving acceleration.
+- Brake/reverse.
+- Handbrake.
+- Horn.
+- Interaction button.
+- Map button.
+
+Buttons must be positioned for landscape phone screens.
+
+Allow control sensitivity adjustments.
+
+### **8.2 Desktop controls**
+
+Support:
+
+- WASD movement.
+- Mouse camera control.
+- Mouse aiming.
+- Mouse shooting.
+- Keyboard interaction.
+- Keyboard vehicle control.
+- Escape pause menu.
+
+### **8.3 HUD**
+
+The HUD must eventually display:
+
+- Health.
+- Armor.
+- Money.
+- Minimap.
+- Compass.
+- Wanted level.
+- Weapon.
+- Ammunition.
+- Vehicle speed.
+- Mission information.
+
+UI must scale to different screen sizes.
+
+# **9. Game features and functional requirements**
+
+The game will be developed in stages.
+
+## **Stage 0 — Foundation and refactoring**
+
+First implementation stage
+
+Objective: Establish the architecture and graphics foundation without adding gameplay.
+
+Requirements:
+
+- Audit existing source project.
+- Refactor the folder architecture.
+- Establish TypeScript and Vite configuration.
+- Set up Three.js renderer abstraction.
+- Implement WebGPU primary renderer.
+- Implement WebGL 2 fallback.
+- Create the asset loading system.
+- Configure GLTFLoader and related loaders.
+- Add KTX2 texture loading.
+- Add the asset manifest.
+- Create Low/Medium/High quality settings.
+- Implement the game loop outside React.
+- Implement fixed timestep simulation support.
+- Implement UI bridge with 10 Hz maximum updates.
+- Implement visibility-based pausing.
+- Add performance monitoring.
+- Add adaptive rendering resolution.
+- Establish resource caching and disposal.
+- Create `ARCHITECTURE.md`.
+- Create `ASSET_LICENSES.md`.
+
+**Restrictions:** No new gameplay. Existing city and player must keep working.
+
+## **Stage 1 — World and player**
+
+Objective: Build a realistic, explorable procedural city.
+
+[City Sample プロジェクト - Unreal Engine デモ | Unreal Engine 5.7 ドキュメンテーション | Epic Developer Community](https://images.openai.com/static-rsc-4/fX9rKS-M9DV1CRmZB0YIYEFgpS0oo4aYTgqHmAr_vypJFSxcKhqVrXdWnxXa3fTuz42JzNAP51gdd7NGMNbvoSYxFw-JBj5jigaRh--RymbisHocW_JuEBrZCr6VfDuiq3EVtxo97aZyM49k3-rX9AzpYlyO_e9hJHrutWa8W1I?purpose=inline)
+
+[Modular Houses (Residential Update)](https://images.openai.com/static-rsc-4/PgJezuCk8XhyLmncvkszHSGbhMVklmacfhL4XHIJjs3RjNGwze-QR4igfMp30gNKjQxoIRP0rDIlv6rlIZ1uZR4DXFBlQBWeJZgXlpdFRWhSC9MFn77xOnvYtrBecCLt8NX5WX8Z_h4FJSLSXEoowtJJn3jZD6riGderngbjSvU?purpose=inline)
+
+[Cities: Skylines II - Bridges & Ports - Paradox Interactive](https://images.openai.com/static-rsc-4/6M_n97izEb9S29qneZgObFIQzzLU50cmPsXWs7oywV1TWq0bGa-uqALG-AbdlBCe2XU5a4ZBSEyy39n5MM4uM6yX7iC0LYtL54-mH2Tuqv3re6f3A-cmvIpvsLMTqz7fCRyV2xCLtJjXW_8wZeyLigwAnznCiWTmerok0Ey87tI?purpose=inline)
+
+17
+
+Requirements:
+
+**City generation**
+
+- Procedural world generation from a seed.
+- Minimum world dimensions: 2 × 2 km.
+- Chunk-based streaming.
+- Three districts:
+  1. Downtown.
+  2. Suburbs.
+  3. Docks.
+
+**Road system**
+
+- Road grid.
+- Sidewalks.
+- Intersections.
+- Pedestrian crossings.
+- Traffic markings.
+- Roadside infrastructure.
+
+**Buildings**
+
+Include:
+
+- Hospital.
+- Police station.
+- Gas station.
+- Shops.
+- Residential buildings.
+- Offices.
+- Warehouses.
+- Industrial buildings.
+
+**Additional locations**
+
+- Parks.
+- Docks.
+- Bridge.
+- Waterfront.
+- Parking areas.
+
+**Player**
+
+- Realistic human proportions.
+- Idle animation.
+- Walking animation.
+- Running animation.
+- Jump animation.
+- Third-person camera.
+- Camera wall collision.
+- Smooth camera movement.
+
+**HUD**
+
+- Health.
+- Money.
+- Minimap.
+- Compass.
+
+**Environment**
+
+- Day/night cycle.
+- Dynamic sunlight.
+- Environment lighting.
+
+## **Stage G — Modern graphics enhancement**
+
+Objective: Replace temporary geometry and low-quality visual assets with realistic production assets.
+
+[����� �������� 520 West 28th Street](https://images.openai.com/static-rsc-4/SD5sZPPT_mRv1sDfI5oAxDDfxJ6YhchKVufab757kVA5MhC-atzgU0d-h8c6lw5Mcq2L_B1Tpw1iGpNm95jVIz95dmNKPKtx_zIjg_kmOqNUhn-rFsxEXp3AbCiHRNtcKfR8WuPcHIg6byHVtX6X9QivOYyFN6KoKX-1KKFujQc?purpose=inline)
+
+[Car Animation Unreal Engine Projects :: Photos, videos, logos, illustrations and branding :: Behance](https://images.openai.com/static-rsc-4/qhifDCT0bu7db1JX3llaVpuEVvegH-d3U_4FjNbbOrVnenWUtPs6h30AD3UZQWu6Y9mk8rMMJk-r55YNIsfNG2iODOjjus1JvKbvy5Eaot5prv3dEtNl1pnFJhbb6bn7u3J3txpoRcvkL79uPdfQsU-pEKS0kXDqCx5l3zuD3xw?purpose=inline)
+
+[Ghostwire: Tokyo Features the Best Ray-Tracing We’ve Seen on PS5 - AusGamers.com](https://images.openai.com/static-rsc-4/dUfAW_No6gWM4dGtxui5GyqS8JMQomL1lUeCXTTKvFkcJ-pOmUk9BTiI0SAsQCv8c06i1UggyUO_-cnunRZvaeEwLsfd4hJRoTLvsB8vW0ap8Izu1A11xK6dJ5tmu_JFdnGJ5-mZMa6xTmGTb2ZadgbPWwIO7-SdZRWqLq9SPN4?purpose=inline)
+
+12
+
+Requirements:
+
+- Replace existing fallback models wherever real assets are available.
+- Implement high-quality PBR materials.
+- Add HDRI lighting and reflections.
+- Improve building materials and architecture.
+- Improve character models.
+- Improve vehicle materials.
+- Add realistic foliage.
+- Improve road textures.
+- Add wet road effects.
+- Add dynamic weather effects.
+- Improve shadows.
+- Add lighting and atmospheric post-processing.
+- Optimize every upgraded asset.
+- Preserve performance quality levels.
+
+**Visual acceptance:** No deliberately blocky or Minecraft-style finished city assets.
+
+## **Stage 2 — Vehicles**
+
+Objective: Add realistic drivable vehicles.
+
+Required vehicle types:
+
+1. Compact car.
+2. Sports car.
+3. Taxi/sedan.
+4. Pickup truck.
+5. Heavy truck/bus.
+6. Motorbike.
+7. Optional boat at docks.
+
+Requirements:
+
+- Separate handling configuration for each type.
+- Enter/exit functionality.
+- Acceleration.
+- Braking.
+- Reverse.
+- Handbrake drift.
+- Speed-based steering.
+- Suspension movement.
+- Body tilt.
+- Building collision.
+- Prop collision.
+- Vehicle collision.
+- Vehicle health.
+- Smoke.
+- Fire.
+- Explosion.
+- Garage repair.
+- Headlights.
+- Horn.
+- Engine audio.
+- Parked cars.
+
+## **Stage 3 — Living city**
+
+Objective: Make the city behave like a populated modern city.
+
+**Traffic**
+
+- Cars.
+- Taxis.
+- Buses.
+- Trucks.
+
+Requirements:
+
+- Lane-based driving.
+- Timed traffic lights.
+- Intersection navigation.
+- Obstacle avoidance.
+- Turning.
+- Emergency stopping.
+- Density controls.
+- Spawn/despawn.
+- Object pooling.
+
+**Pedestrians**
+
+- Sidewalk navigation.
+- Pedestrian crossings.
+- Different outfits.
+- Groups.
+- Fleeing from danger.
+- Shop interactions.
+- Basic walking and idle behaviors.
+
+**NPC reactions**
+
+- Honking.
+- Swerving.
+- Stopping.
+- Fleeing from danger.
+- Reacting to crashes.
+- Simple knockdown when hit by vehicles.
+
+No gore.
+
+## **Stage 4 — Health and weapons**
+
+Objective: Implement player and NPC health, armor and combat.
+
+Weapons:
+
+| Weapon  | Type      |
+| ------- | --------- |
+| Fists   | Melee     |
+| Bat     | Melee     |
+| Knife   | Melee     |
+| Pistol  | Firearm   |
+| SMG     | Firearm   |
+| Shotgun | Firearm   |
+| Rifle   | Firearm   |
+| Grenade | Explosive |
+
+Requirements:
+
+- Health.
+- Armor.
+- Ammo.
+- Reloading.
+- Weapon swapping.
+- Recoil.
+- Muzzle flash.
+- Tracers.
+- Hit reactions.
+- Pickups.
+- Healing.
+- Hospital healing.
+- Food-based healing.
+- Death and respawn.
+- Money loss on death.
+- Touch soft auto-aim.
+- Adjustable aiming strength.
+
+Combat must be stylized without gore.
+
+## **Stage 5 — Buildings and stores**
+
+Objective: Add interactive enterable buildings and economic systems.
+
+Required stores:
+
+- Gun store.
+- Clothing store.
+- Car dealership.
+- Repair and paint shop.
+- Convenience store.
+- Barber.
+- Bank/ATM.
+- Burger restaurant.
+
+Each store must have:
+
+- Exterior signage.
+- Shopkeeper.
+- Stock.
+- Prices.
+- Buy/sell functionality.
+- Inventory integration.
+
+Additional systems:
+
+- Player money.
+- Vehicle purchases.
+- Garage vehicle storage.
+- Clothing purchases.
+- Weapon purchases.
+- Food purchases.
+- Safehouse purchase.
+- Safehouse save functionality.
+
+Buildings can use a short transition fade before showing their interior or shop interface.
+
+## **Stage 6 — Police and missions**
+
+Objective: Add law enforcement and mission progression.
+
+**Wanted level**
+
+Five levels, from 0 to 5.
+
+Escalating police response:
+
+- Patrol cars.
+- Foot officers.
+- Roadblocks.
+- Helicopter.
+- Heavy units.
+
+Requirements:
+
+- Police detection.
+- Crime response.
+- Sirens.
+- Line-of-sight detection.
+- Escape mechanics.
+- Wanted-level reduction.
+- Busted outcome.
+- Wasted outcome.
+
+Police AI must not become permanently stuck.
+
+**Missions**
+
+- Taxi fares.
+- Courier jobs.
+- Street races.
+- Vehicle chases.
+- Target missions.
+- Story missions.
+
+**Story**
+
+Six connected story missions including:
+
+- Dialogue boxes.
+- Objectives.
+- Rewards.
+- Mission progression.
+- Instant retry.
+
+**Gangs**
+
+Three original gangs with:
+
+- Unique names.
+- Territories.
+- Members.
+- Different appearances.
+- Basic hostility and territorial behavior.
+
+## **Stage 7 — Characters**
+
+Objective: Add player customization and recognizable NPC personalities.
+
+**Player customization**
+
+- Skin tone.
+- Hair.
+- Outfits.
+- Hats.
+- Glasses.
+- Purchased clothes.
+- Saved appearance.
+
+**NPC categories**
+
+- Civilians.
+- Shopkeepers.
+- Police officers.
+- Gang members.
+- Taxi drivers.
+- Joggers.
+
+**Story characters**
+
+Five original named characters with:
+
+- Character portraits.
+- Dialogue.
+- Individual personalities.
+- Story relationships.
+
+**Animation set**
+
+- Idle.
+- Walk.
+- Run.
+- Sprint.
+- Jump.
+- Aim.
+- Shoot.
+- Melee.
+- Hit reaction.
+- Death.
+- Driving pose.
+
+## **Stage 8 — Save, settings and polish**
+
+Objective: Prepare the game for a complete release.
+
+**Save system**
+
+Save:
+
+- Position.
+- Money.
+- Health.
+- Armor.
+- Weapons.
+- Ammunition.
+- Vehicles.
+- Mission progress.
+- Character appearance.
+- Safehouse state.
+
+Requirements:
+
+- Manual save.
+- Autosave.
+- Load game.
+- Save validation.
+
+**Settings**
+
+- Graphics quality.
+- Control layout.
+- Camera sensitivity.
+- Audio volume.
+- Music volume.
+- FPS display.
+- Debug panel.
+
+**Interface**
+
+- Start screen.
+- Pause menu.
+- Settings screen.
+- Full map.
+- Mission interface.
+- Game-over interface.
+
+**Audio**
+
+- Engines.
+- Sirens.
+- Gunshots.
+- City ambience.
+- Vehicle sounds.
+- Character sounds.
+- Music.
+
+Use procedural audio where appropriate, alongside properly licensed audio assets.
+
+## **Stage 9 — Optional safehouse customization**
+
+Objective: Allow players to personalize purchased safehouses.
+
+Features:
+
+- Furniture placement.
+- Object rotation.
+- Object removal.
+- Interior decoration.
+- Purchaseable furniture.
+- Save decoration state.
+
+# **10. Graphics quality configuration**
+
+The quality settings must adjust graphics without breaking gameplay.
+
+| Feature           | Low            | Medium   | High     |
+| ----------------- | -------------- | -------- | -------- |
+| Textures          | Reduced        | Medium   | High     |
+| Geometry          | Simplified LOD | Balanced | Detailed |
+| Shadows           | Basic          | Improved | Advanced |
+| Reflections       | Minimal        | Reduced  | Enhanced |
+| Ambient occlusion | Off/basic      | Basic    | Enhanced |
+| Bloom             | Off            | Optional | Enabled  |
+| Film grain        | Off            | Off      | Optional |
+| NPC density       | Low            | Medium   | High     |
+| Traffic density   | Low            | Medium   | High     |
+| Draw distance     | Short          | Medium   | Long     |
+| Render resolution | Adaptive       | Adaptive | Adaptive |
+
+All settings must be configurable through the central configuration system.
+
+No quality setting may disable essential gameplay.
+
+# **11. Game content originality and licensing**
+
+The game must have its own:
+
+- City.
+- District names.
+- Building designs.
+- Characters.
+- Story.
+- Gang names.
+- Vehicle branding.
+- Weapon names.
+- Missions.
+- UI design.
+- Audio identity.
+
+Do not copy GTA characters, maps, assets, dialogue, logos, proprietary source code or other protected material.
+
+Use GTA VI as a visual and gameplay-quality reference only.
+
+# **12. Testing and quality assurance**
+
+Every development stage must pass testing before proceeding.
+
+### **12.1 Technical testing**
+
+- TypeScript compilation.
+- Production build.
+- Runtime error checks.
+- Asset loading checks.
+- Missing asset checks.
+- Renderer fallback checks.
+- Memory leak checks.
+- FPS testing.
+- Mobile browser testing.
+
+### **12.2 Gameplay testing**
+
+- Player movement.
+- Camera collision.
+- City exploration.
+- World chunk loading.
+- Collision detection.
+- Vehicle control.
+- NPC movement.
+- Traffic behavior.
+- Police AI.
+- Weapon behavior.
+- Mission progression.
+- Save/load.
+
+Only test features that exist in the current stage.
+
+### **12.3 Stage completion criteria**
+
+A stage is complete only when:
+
+1. Its required functionality works.
+2. Existing working systems remain functional.
+3. No new runtime errors are introduced.
+4. The project builds successfully.
+5. Architecture documentation is updated.
+6. Asset licenses are updated where applicable.
+7. A short test checklist is supplied.
+8. Exact required asset filenames and destination folders are provided.
+
+# **13. Non-negotiable development rules**
+
+1. Use TypeScript + Three.js + Vite.
+2. Use WebGPU as the preferred renderer and WebGL 2 as fallback.
+3. React is only for the interface.
+4. Do not use React Three Fiber.
+5. Do not implement 3D objects as React components.
+6. Maintain the specified folder structure.
+7. All configurable values belong in `config.ts`.
+8. Maintain `ARCHITECTURE.md`.
+9. Maintain `ASSET_LICENSES.md`.
+10. Use proper licensed assets only.
+11. Never allow a missing asset to crash the game.
+12. Preserve existing working features.
+13. Never rewrite the complete project unnecessarily.
+14. Fix reported errors at their root cause using the smallest appropriate change.
+15. Provide complete files, not incomplete snippets or placeholders.
+16. Do not add features from future stages.
+17. Verify every stage before declaring it complete.
+18. Provide exact asset download names and destinations after every stage.
+19. Keep the graphics realistic across all quality levels.
+20. Optimize for phones from the beginning, not as an afterthought.
+
+# **14. Development order**
+
+## **Project development roadmap**
+
+1. **Stage 0 — Foundation**
+
+   Architecture, renderers, asset pipeline, performance and quality system.
+2. **Stage 1 — World and player**
+
+   Procedural city, districts, player, camera and environment.
+3. **Stage G — Graphics enhancement**
+
+   Photorealistic assets, materials, lighting and weather.
+4. **Stage 2 — Vehicles**
+
+   Drivable vehicles, handling, damage and garages.
+5. **Stage 3 — Living city**
+
+   Traffic, pedestrians and NPC reactions.
+6. **Stage 4 — Health and weapons**
+
+   Combat, armor, weapons and damage.
+7. **Stage 5 — Stores and buildings**
+
+   Shops, inventories, purchases and safehouses.
+8. **Stage 6 — Police and missions**
+
+   Wanted system, police AI, gangs and story missions.
+9. **Stage 7 — Characters**
+
+   Player customization, NPC diversity and story characters.
+10. **Stage 8 — Final polish**
+
+    Saving, settings, audio, menus and optimization.
+11. **Stage 9 — Optional**
+
+    Safehouse decorating and placement mode.
+
+# **15. Instructions for future development requests**
+
+When I say:
+
+`Build STAGE N`
+
+You must:
+
+1. Work exclusively on the requested stage.
+2. Inspect the existing code before editing.
+3. Preserve all working functionality.
+4. Follow this SRS.
+5. Provide complete modified files.
+6. Avoid unnecessary dependencies.
+7. Run relevant build and tests.
+8. Update `ARCHITECTURE.md`.
+9. Update `ASSET_LICENSES.md` when assets change.
+10. Provide a short test checklist.
+11. Provide the exact assets I need to download and where to place them.
+
+Do not implement later stages early.
+
+Do not claim features are working without testing them.
+
+When I report an error, identify the root cause and make the smallest appropriate correction.
+
+## **Final technical decision**
+
+Approved project direction
+
+# **Modern AAA-inspired browser and mobile game**
+
+| Category              | Final choice            |
+| --------------------- | ----------------------- |
+| Graphics target       | GTA VI-inspired realism |
+| Engine                | Three.js                |
+| Primary renderer      | WebGPU                  |
+| Fallback renderer     | WebGL 2                 |
+| Language              | TypeScript              |
+| Build                 | Vite                    |
+| UI                    | React                   |
+| Shaders               | TSL / WGSL              |
+| Assets                | GLB + KTX2              |
+| Mobile                | Capacitor               |
+| Gameplay architecture | Plain TypeScript        |
+| Physics               | Custom optimized system |
+| Graphics settings     | Low / Medium / High     |
+
+**Current status:** This is the updated project specification, not an implementation. Stage 0 must first inspect and refactor your existing source project. Your existing city and player must be preserved.
+
+The command to initiate development is `Build STAGE 0`.
